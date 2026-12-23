@@ -31,6 +31,9 @@ const REQUIRED_KEYS: (keyof ManifestEnv)[] = [
   "VITE_GOOGLE_OAUTH_WEB_CLIENT_ID",
 ];
 
+// Store display name; package.json keeps the short npm package name.
+const DISPLAY_NAME = "Commentarium: Comments & Ratings for Any Website";
+
 /**
  * After changing, please reload the extension at `chrome://extensions`
  */
@@ -50,11 +53,12 @@ export function buildManifest(
   // build alongside the Web Store install can tell them apart in
   // chrome://extensions and the toolbar tooltip. The toolbar badge
   // ("DEV", red) is set at runtime by the background SW.
-  const name = opts.isDev ? `${packageJson.name} (DEV)` : packageJson.name;
+  const name = opts.isDev ? `${DISPLAY_NAME} (DEV)` : DISPLAY_NAME;
 
   const manifest: chrome.runtime.ManifestV3 = {
     manifest_version: 3,
     name,
+    short_name: packageJson.name,
     version: packageJson.version,
     description: packageJson.description,
     minimum_chrome_version: "114",

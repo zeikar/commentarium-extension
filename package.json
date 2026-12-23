@@ -1,7 +1,7 @@
 {
   "name": "Commentarium",
   "version": "0.3.2",
-  "description": "💬 Commentarium: Rate, comment, and vote on any website. Make the web more interactive—join the conversation today!",
+  "description": "Rate and comment on any web page from a side panel. See what others said, or start the thread. Google or anonymous sign-in.",
   "license": "MIT",
   "repository": {
     "type": "git",

@@ -48,3 +48,19 @@ describe("buildManifest — CHIPS contract", () => {
     expect(dev.name).toBe(`${prod.name} (DEV)`);
   });
 });
+
+describe("buildManifest — store listing", () => {
+  it("uses the display name, not the npm package name", () => {
+    const m = buildManifest(baseEnv);
+    expect(m.name).toBe("Commentarium: Comments & Ratings for Any Website");
+    expect(m.short_name).toBe("Commentarium");
+  });
+
+  // https://developer.chrome.com/docs/extensions/reference/manifest
+  it("stays within Chrome's length limits", () => {
+    const m = buildManifest(baseEnv, { isDev: true });
+    expect(m.name.length).toBeLessThanOrEqual(75);
+    expect(m.short_name!.length).toBeLessThanOrEqual(12);
+    expect(m.description!.length).toBeLessThanOrEqual(132);
+  });
+});
