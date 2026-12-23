@@ -19,6 +19,11 @@ Click the Commentarium icon and a panel opens beside the page you're on. Read wh
 • Move and resize the panel to fit your screen
 ```
 
+## Links
+
+- Homepage: <https://commentarium.app/>
+- Support: <https://github.com/zeikar/commentarium-extension/issues>
+
 ## Images
 
 | Slot | File | Size |
@@ -33,4 +38,4 @@ Comments in the screenshots are demo data.
 
 ## Privacy disclosures
 
-Opening the panel sends the page address to `commentarium.app`, trimmed as described in [docs/architecture.md](../docs/architecture.md#the-iframe-wrapper). Keep the data-use answers consistent with that.
+Opening the panel sends the page address to `commentarium.app`, trimmed as described in [docs/architecture.md](../docs/architecture.md#the-iframe-wrapper). Data use is declared as "Personally identifiable information" (Google sign-in) and "Web history" (page address). Keep these answers and the [privacy policy](https://commentarium.app/privacy-policy) consistent with what the extension sends.
