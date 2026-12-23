@@ -88,7 +88,8 @@ Vitest 4 + jsdom + `@testing-library/react`. The chrome-runtime mock lives in [t
 Coverage today:
 - [panel/app.test.tsx](../src/pages/content/components/panel/app.test.tsx) pins core rule #6 from CLAUDE.md (the panel's message listener registers exactly once and doesn't re-register on `shown` toggles).
 - [auth.test.ts](../src/pages/background/auth.test.ts) covers every broker op: sign-in (Google + anonymous), refresh-session (happy + user-gone + best-effort cleanup), sign-out (with seeded `partitionRegistry:` red guard so a regression that re-introduces the cookie path fails loudly), and the handoff `getIdToken`. Plus the sender-gate suite — origin / namespace prefix / `pathAllowedForType` / one-listener invariant.
-- [manifest.test.ts](../manifest.test.ts) pins the manifest's CHIPS-contract shape: no hardcoded `key`, env-driven key when `VITE_EXTENSION_KEY` is set, no `host_permissions`, no `cookies` permission, exact `permissions` triplet, `minimum_chrome_version: "114"`, `externally_connectable` pinned to `commentarium.app/*`.
+- [manifest.test.ts](../manifest.test.ts) pins the manifest's CHIPS-contract shape: no hardcoded `key`, env-driven key when `VITE_EXTENSION_KEY` is set, no `host_permissions`, no `cookies` permission, exact `permissions` triplet, `minimum_chrome_version: "114"`, `externally_connectable` pinned to `commentarium.app/*`. Also the store name and Chrome's length limits.
+- [iframe/pageUrl.test.ts](../src/pages/content/components/iframe/pageUrl.test.ts) and [iframe/index.test.tsx](../src/pages/content/components/iframe/index.test.tsx) check that the trimmed URL resolves to the same page ID as the full one (against a copy of the web app's `parseUrl`), and that the iframe reloads only when the page changes.
 
 For end-to-end behavior beyond what the tests cover, use the dev-load-unpacked flow: rebuild, reload the unpacked extension at `chrome://extensions`, exercise the panel on a real page.
 
@@ -100,8 +101,8 @@ Cutting a release is one command:
 npm version patch   # bumps package.json, commits, tags vX.Y.Z, and (postversion) pushes with --follow-tags
 ```
 
-`npm version` keeps `package.json` (read by [manifest.ts](../manifest.ts)) and the git tag atomically in sync. The `postversion` script pushes the commit and tag; the `v*` tag push then drives [.github/workflows/build-zip.yml](../.github/workflows/build-zip.yml), which runs `build:release` + `npm test` and — only on a tag — publishes a GitHub Release with auto-generated notes and the zipped `dist/` attached.
+`npm version` keeps `package.json` (read by [manifest.ts](../manifest.ts)) and the git tag atomically in sync. The store summary is `description` in `package.json`; the store name is `DISPLAY_NAME` in `manifest.ts`. The `postversion` script pushes the commit and tag; the `v*` tag push then drives [.github/workflows/build-zip.yml](../.github/workflows/build-zip.yml), which runs `build:release` + `npm test` and — only on a tag — publishes a GitHub Release with auto-generated notes and the zipped `dist/` attached.
 
-The one remaining manual step is uploading that zip to the Chrome Web Store (no auto-publish; that would require storing CWS API credentials). Grab it from the GitHub Release assets or rebuild locally.
+The one remaining manual step is uploading that zip to the Chrome Web Store (no auto-publish; that would require storing CWS API credentials). Grab it from the GitHub Release assets or rebuild locally. The listing text and images live in [console/](../console/README.md).
 
 `build:release` (not plain `build`) is what the Web Store artifact must go through — it scrubs `VITE_EXTENSION_KEY` via `cross-env` so a dev's `.env.local` cannot accidentally bake the unpacked-dev key into the released manifest.

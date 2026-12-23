@@ -54,7 +54,7 @@ State held in [panel/app.tsx](../src/pages/content/components/panel/app.tsx):
 |---|---|
 | `iframeRendered` | Once true, never goes back to false. Keeps the iframe in the DOM after the first open so re-opening is instant. |
 | `shown` | Drives the `.open` class → CSS slide. |
-| `url` | Forwarded to the iframe's `src`. |
+| `url` | Tab URL; the iframe wrapper trims it before use. |
 | `shownRef` | Ref mirror of `shown`, read inside the message listener so the listener can stay registered with empty deps without going stale. |
 
 ### Why the ref?
@@ -65,9 +65,11 @@ The `chrome.runtime.onMessage` listener is registered once on mount (`useEffect`
 
 [src/pages/content/components/iframe/index.tsx](../src/pages/content/components/iframe/index.tsx).
 
-- `src` = `https://commentarium.app/comments?url=<encodeURIComponent(currentUrl)>`.
-- `key={url}` forces React to unmount/remount the `<iframe>` element when the URL changes. This is the cheapest way to guarantee a clean reload — `src=` reassignment can leave the old document loaded under some browser conditions, and history-state pollution becomes possible. (See commit `5932faf` "Optimize iframe URL reload performance" for the prior tradeoff.)
-- Local `loading` state shows a spinner ([loading.tsx](../src/pages/content/components/iframe/loading.tsx)) until `onLoad` fires, then the iframe is unhidden. The spinner re-shows whenever `url` changes.
+- `src` = `https://commentarium.app/comments?url=<encodeURIComponent(pageUrl)>&surface=extension`.
+- `pageUrl` is the tab URL reduced by [pageUrl.ts](../src/pages/content/components/iframe/pageUrl.ts) to origin + path + the first `q`, `v`, `id` and `search` params. Other params, the hash and credentials can hold tokens, and the web app ignores them when it builds the page ID, so they are never sent. The kept params must cover `specialParams` in the web app's `src/common/lib/url/parser.ts`: when adding one there, release the extension first, or the panel shows a different page's comments.
+- `referrerPolicy="strict-origin"` keeps the full URL out of the `Referer` header even when the host page sets a lax policy such as `unsafe-url`.
+- `key={pageUrl}` forces React to unmount/remount the `<iframe>` element when the page changes. This is the cheapest way to guarantee a clean reload — `src=` reassignment can leave the old document loaded under some browser conditions, and history-state pollution becomes possible. (See commit `5932faf` "Optimize iframe URL reload performance" for the prior tradeoff.) Hash-only and dropped-param changes keep the loaded iframe, so a half-written comment survives them.
+- Local `loading` state shows a spinner ([loading.tsx](../src/pages/content/components/iframe/loading.tsx)) until `onLoad` fires, then the iframe is unhidden. The spinner re-shows whenever `pageUrl` changes.
 
 The iframe is **lazy-mounted**: `iframeRendered` is false on initial page load. The iframe doesn't exist until the user clicks the action icon for the first time on that tab. This avoids a request to `commentarium.app` on every page navigation.
 
@@ -77,13 +79,13 @@ Two message types, both fire-and-forget (no response expected).
 
 ### `{type: "toggle", url}`
 
-- **Sender**: background, in `chrome.action.onClicked` → [background/index.ts:14-16](../src/pages/background/index.ts#L14-L16).
+- **Sender**: background, in `chrome.action.onClicked` → [background/index.ts](../src/pages/background/index.ts).
 - **Trigger**: user clicks the extension icon in the toolbar.
 - **Receiver**: content script's `messageListener` → toggles `shown`, sets `url`, ensures `iframeRendered` is true.
 
 ### `{type: "urlChange", url}`
 
-- **Sender**: background, in `chrome.tabs.onUpdated` when `changeInfo.url` is set → [background/index.ts:19-25](../src/pages/background/index.ts#L19-L25).
+- **Sender**: background, in `chrome.tabs.onUpdated` when `changeInfo.url` is set → [background/index.ts](../src/pages/background/index.ts).
 - **Trigger**: any tab URL change — including SPA `pushState` navigations that fire `tabs.onUpdated` with a `url` field.
 - **Receiver**: content script. Updates `url` **only if the panel is currently open** (read from `shownRef`). If the panel is closed, the message is ignored — we don't want to pre-load an iframe the user hasn't asked for.
 
@@ -140,6 +142,7 @@ src/
 │           │   └── index.tsx         # createRoot bootstrap (called via dynamic import)
 │           └── iframe/
 │               ├── index.tsx         # iframe + loading wrapper (URL has &surface=extension)
+│               ├── pageUrl.ts        # trims the tab URL to what the server needs
 │               └── loading.tsx       # spinner
 ├── assets/style/theme.scss           # shared SCSS (currently a single placeholder rule)
 └── global.d.ts                       # virtual:reload-on-update-* + asset module decls

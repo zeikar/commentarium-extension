@@ -27,7 +27,9 @@ chrome.action.onClicked.addListener((tab) => {
   // so a real delivery failure isn't masked by a misleading "sent" line.
   chrome.tabs
     .sendMessage(tab.id, event)
-    .then(() => console.log("message sent", event))
+    .then(() => {
+      if (__DEV__) console.log("message sent", event);
+    })
     .catch(() => {});
 });
 
@@ -36,7 +38,9 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     const event = { type: "urlChange", url: changeInfo.url };
     chrome.tabs
       .sendMessage(tabId, event)
-      .then(() => console.log("message sent", event))
+      .then(() => {
+        if (__DEV__) console.log("message sent", event);
+      })
       .catch(() => {});
   }
 });

@@ -2,7 +2,7 @@
 
 Chrome extension (Manifest V3) for [Commentarium](https://commentarium.app) — read and write comments on any URL via a sliding side panel that mounts on every page.
 
-The extension is a UI shell: it embeds `https://commentarium.app/comments?url=<current-page>` in an iframe and decides when and where to show it. Authentication runs through a thin service-worker broker that vends Firebase ID tokens; the iframe handles `/api/login` itself, and the browser writes a `Partitioned` (CHIPS) session cookie. No `chrome.cookies`, no host permissions.
+The extension is a UI shell: it embeds `https://commentarium.app/comments?url=<current-page>` in an iframe and decides when and where to show it. Only the part of the address that identifies the page is sent ([details](docs/architecture.md#the-iframe-wrapper)). Authentication runs through a thin service-worker broker that vends Firebase ID tokens; the iframe handles `/api/login` itself, and the browser writes a `Partitioned` (CHIPS) session cookie. No `chrome.cookies`, no host permissions.
 
 ## Install
 
@@ -38,6 +38,7 @@ Permissions: `activeTab`, `identity`, `storage`. No host permissions. Min Chrome
 - [docs/architecture.md](docs/architecture.md) — messaging, panel lifecycle, iframe wrapper
 - [docs/auth.md](docs/auth.md) — auth broker contract: sender gating, op surface, Google sign-in flow, error codes, Cloud Console setup, `VITE_EXTENSION_KEY` dual role
 - [docs/development.md](docs/development.md) — build, load-unpacked, HMR caveats, release build, tests
+- [console/README.md](console/README.md) — Chrome Web Store listing text and images
 - Background reading:
   - [From chrome.cookies to CHIPS](https://zeikar.dev/blog/from-chrome-cookies-to-chips/) — why the SW vends ID tokens instead of writing cookies itself
   - [From getAuthToken to launchWebAuthFlow](https://zeikar.dev/blog/from-getauthtoken-to-launchwebauthflow/) — why the Google sign-in flow uses `launchWebAuthFlow`
