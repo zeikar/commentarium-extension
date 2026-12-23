@@ -29,7 +29,7 @@ Click the Commentarium icon and a panel opens beside the page you're on. Read wh
 | Small promo tile | [small-promo-tile.png](small-promo-tile.png) | 440x280 |
 | Marquee promo tile | [marquee-promo-tile.png](marquee-promo-tile.png) | 1400x560 |
 
-[screenshot-0.png](screenshot-0.png) shows the old UI and is kept only for reference. Comments in the screenshots are demo data.
+Comments in the screenshots are demo data.
 
 ## Privacy disclosures
 

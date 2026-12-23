@@ -110,11 +110,11 @@ describe("App restore-on-mount geometry", () => {
   });
 });
 
-// jsdom has no PointerEvent / pointer capture; the capture calls are stubbed in
-// vitest.setup.ts and gestures are driven by dispatching MouseEvents typed as
-// pointer events (they carry clientX/clientY/button). This exercises the handler
-// wiring + delta math + edge anchoring — NOT real browser pointer capture or the
-// iframe pointer-events shield, which stay manual / e2e.
+// Pointer capture is stubbed in vitest.setup.ts and gestures are driven by
+// dispatching MouseEvents typed as pointer events (they carry
+// clientX/clientY/button). This exercises the handler wiring + delta math +
+// edge anchoring — NOT real browser pointer capture or the iframe pointer-
+// events shield, which stay manual / e2e.
 describe("App drag/resize interaction", () => {
   // height stays >= MIN_H so clampRect leaves the seed unchanged on restore
   const SEED = { x: 100, y: 100, w: 320, h: 460 };

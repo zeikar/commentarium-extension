@@ -13,7 +13,9 @@ cp .env.example .env.local
 
 `npm run build` calls `buildManifest(env)` from [manifest.ts](../manifest.ts), which throws if `VITE_GOOGLE_OAUTH_WEB_CLIENT_ID` is missing. The four `VITE_FIREBASE_*` keys are validated at SW startup by [firebase.ts](../src/pages/background/firebase.ts). Placeholder strings work for typecheck / build / test only — any artifact you intend to load or publish needs the real values, or Google sign-in fails at runtime (`redirect_uri_mismatch` from Cloud Console, `auth/invalid-api-key` from Firebase). `.env.local` is gitignored; CI sources these public config values from repo Variables (see [build-zip.yml](../.github/workflows/build-zip.yml)).
 
-Node 22 is required (`package.json` pins `engines.node = ">=22"`); CI runs on Node 22 to match.
+Node 22.22.2 or later is required (24.15+ and 26+ also work; see `engines.node` in `package.json`). The floor comes from jsdom: on an older 22.x the tests do not start. CI runs on the latest Node 22.
+
+`package.json` overrides `@grpc/grpc-js` because Firestore 4.17 pins a vulnerable version. The extension only uses Firebase Auth, so gRPC never reaches the bundle; drop the override when moving to a Firebase release that ships a patched version.
 
 ## Commands
 
