@@ -82,11 +82,13 @@ Read and write comments and ratings about the web page you are on, on the page i
 | Host access (content script on all http and https pages) | Comments can be about any web page, so the panel and the comments on the page have to work on all of them. The extension reads a page's text on the device, to find the sentences people have quoted or the one the user selects. Page text is sent only as part of a comment the user posts. |
 | Remote code | No. The panel shows commentarium.app in an iframe. Apart from that, the extension only downloads data: text, numbers and on/off values. |
 
-**Data use**: tick these three and nothing else.
+**Data use**: tick these five and nothing else.
 
 | Data | What it is, and when it is sent |
 |---|---|
 | Personally identifiable information | Name, email address and basic profile from Google, when the user signs in with it. |
+| Authentication information | The Google sign-in token, when the user signs in with Google. It is exchanged for a Commentarium session and used for nothing else. |
+| Location | The IP address, which the dashboard counts as location. The server sees it with every request, and the privacy policy names it. The extension never asks for the device's position. |
 | Web history | The address of a page, reduced to what [identifies the page](../docs/architecture.md#the-iframe-wrapper). It is sent **without any action of the user** when they open a page that is on the downloaded list of pages that have received comments, and on-page comments are on; a page stays on that list even if its comments were later deleted or hidden. It is also sent when the user opens the panel or moves to another page while it is open, once more after they post a comment while on-page comments are on, and again when they turn on-page comments back on while a listed page is open. |
 | Website content | A sentence the user chooses to quote in a comment, up to 32 visible characters before and after it, and where it is on the page. The comment form shows the text before it is posted, and the user can remove the nearby text or all of it. |
 
