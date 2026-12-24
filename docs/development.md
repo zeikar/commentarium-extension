@@ -35,7 +35,7 @@ Node 22.22.2 or later is required (24.15+ and 26+ also work; see `engines.node` 
 4. Pin the extension to the toolbar (puzzle-piece menu).
 5. Click the icon on any page — the panel should slide in from the right with `commentarium.app/comments?url=…` loaded in the iframe.
 
-A welcome page opens in a tab the first time. While `package.json` is still below 0.4.0 it opens again on every reload of the extension, those of `npm run dev` included, because Chrome reports each as an update from 0.3.3.
+A welcome page opens in a tab the first time.
 
 ## Working on on-page comments
 
@@ -132,7 +132,7 @@ About 15 minutes, against production, before `npm version`. Deploy the web app f
 
 ## Releases
 
-Cutting a release is one command. On-page comments have to ship as 0.4.0 (`npm version minor`): the welcome page, `welcome.ts` and the privacy policy name that version.
+Cutting a release is one command.
 
 ```bash
 npm version patch   # bumps package.json, commits, tags vX.Y.Z, and (postversion) pushes with --follow-tags
