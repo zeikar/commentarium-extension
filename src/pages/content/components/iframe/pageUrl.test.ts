@@ -1,24 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { pageId } from "@pages/background/bubbles/pageId";
 import { toPageUrl } from "./pageUrl";
-
-// Verbatim logic of `parseUrl` in the commentarium web app
-// (src/common/lib/url/parser.ts), which turns a URL into the ID comments and
-// ratings are stored under. Copied because CI only checks out this repo.
-const specialParams = ["q", "v", "id", "search"];
-function parseUrl(url: string): string {
-  const parsedUrl = new URL(url.trim());
-  const path = encodeURIComponent(
-    decodeURIComponent(parsedUrl.pathname.replace(/\/$/, ""))
-  );
-  const includedParams: string[] = [];
-  specialParams.forEach((param) => {
-    const value = parsedUrl.searchParams.get(param.toLowerCase());
-    if (value !== null) includedParams.push(`${param}=${value}`);
-  });
-  let finalUrl = parsedUrl.hostname.replace(/^www\./, "") + path;
-  if (includedParams.length > 0) finalUrl += "?" + includedParams.join("&");
-  return finalUrl;
-}
 
 describe("toPageUrl", () => {
   it.each([
@@ -87,6 +69,6 @@ describe("toPageUrl", () => {
     "https://example.com:8080/a?id=1",
     "https://한국.kr/a?x=1",
   ])("resolves to the same page as the full URL: %s", (url) => {
-    expect(parseUrl(toPageUrl(url))).toBe(parseUrl(url));
+    expect(pageId(toPageUrl(url))).toBe(pageId(url));
   });
 });
