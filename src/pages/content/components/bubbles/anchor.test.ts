@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CommentAnchor } from "@pages/background/bubbles/api";
 import {
   buildTextIndex,
@@ -283,6 +283,17 @@ describe("lastCharacter", () => {
 });
 
 describe("resolveAnchor", () => {
+  it("does not look at half a million places", () => {
+    const text = "a".repeat(500_000);
+    document.body.innerHTML = `<p>${text}</p>`;
+    const index = buildTextIndex();
+    const indexOf = vi.spyOn(String.prototype, "indexOf");
+    const anchor = { exact: "aaa", prefix: "b", suffix: "b", path: "" };
+    expect(String(resolveAnchor(anchor, index))).toBe("aaa");
+    expect(indexOf.mock.calls.length).toBeLessThan(10_000);
+    indexOf.mockRestore();
+  });
+
   it("finds a quote that spans elements", () => {
     document.body.innerHTML =
       "<p>One <b>bold claim</b> here.</p>\n<p>Another one.</p>";

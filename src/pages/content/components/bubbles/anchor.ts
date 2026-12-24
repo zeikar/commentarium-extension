@@ -3,6 +3,9 @@ import type { CommentAnchor } from "@pages/background/bubbles/api";
 // Same limits as the web app's src/common/lib/validation/anchor.ts.
 const CONTEXT_LENGTH = 32;
 const MAX_PATH_LENGTH = 512;
+// Of the places with the same words. A page can have the same letter half a
+// million times, and it would stand still while all of them are compared.
+const MOST_LOOKED_AT = 5000;
 
 /** One text node's share of the index. */
 interface Run {
@@ -176,9 +179,9 @@ export function resolveAnchor(
   let best: number[] = [];
   let bestScore = -1;
   for (
-    let start = text.indexOf(exact);
-    start !== -1;
-    start = text.indexOf(exact, start + 1)
+    let start = text.indexOf(exact), i = 0;
+    start !== -1 && i < MOST_LOOKED_AT;
+    start = text.indexOf(exact, start + 1), i++
   ) {
     const score = contextScore(text, start, anchor);
     if (score > bestScore) {
