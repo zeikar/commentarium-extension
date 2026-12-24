@@ -12,12 +12,16 @@ interface Run {
 }
 
 /**
- * The page's visible text with every stretch of whitespace as one space. Build
- * it, use it and drop it: it is wrong as soon as the page changes.
+ * The page's visible text with every stretch of whitespace as one space, and
+ * one between blocks that have none. Build it, use it and drop it: it is wrong
+ * as soon as the page changes. A quote is found again only in a text put
+ * together by the same rules, so they can't change once quotes are stored.
  */
 export interface TextIndex {
   text: string;
-  runs: Run[]; // in text order, which is document order
+  // In text order, which is document order. A space that is not in the page
+  // belongs to none, so a quote must not begin or end with one.
+  runs: Run[];
 }
 
 // Never part of a quote or of the public text around it: code, what the reader
@@ -42,22 +46,13 @@ export function buildTextIndex(): TextIndex {
   let length = 0;
   let afterSpace = true;
   const rendered = new Map<Element, boolean>();
+  // The elements that begin or end between the last indexed text and here.
+  let edges: Element[] = [];
 
-  const walker = document.createTreeWalker(
-    document.body,
-    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
-    (node) => {
-      if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
-      return (node as Element).matches(SKIPPED)
-        ? NodeFilter.FILTER_REJECT
-        : NodeFilter.FILTER_SKIP;
-    }
-  );
-  while (walker.nextNode()) {
-    const node = walker.currentNode as Text;
+  const add = (node: Text) => {
     // Leading whitespace adds nothing after text that already ended in a space.
     const from = afterSpace ? node.data.search(/\S/) : 0;
-    if (from === -1 || node.data === "") continue;
+    if (from === -1 || node.data === "") return;
 
     const parent = node.parentElement!;
     let isShown = rendered.get(parent);
@@ -65,17 +60,45 @@ export function buildTextIndex(): TextIndex {
       isShown = isTextRendered(parent);
       rendered.set(parent, isShown);
     }
-    if (!isShown) continue;
+    if (!isShown) return;
+
+    if (!afterSpace && /^\S/.test(node.data) && edges.some(separatesText)) {
+      parts.push(" ");
+      length++;
+    }
+    edges = [];
 
     const part = collapse(node.data.slice(from));
     runs.push({ start: length, node, from });
     parts.push(part);
     length += part.length;
     afterSpace = part.endsWith(" ");
-  }
+  };
+
+  const walk = (parent: Element) => {
+    for (let node = parent.firstChild; node; node = node.nextSibling) {
+      if (node.nodeType === Node.TEXT_NODE) add(node as Text);
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      const element = node as Element;
+      edges.push(element);
+      if (!element.matches(SKIPPED)) walk(element);
+      edges.push(element);
+    }
+  };
+  walk(document.body);
   // Pages that cut text by length leave half emoji behind, and Firestore
   // refuses to store half a surrogate pair. The replacement is as long.
   return { text: parts.join("").toWellFormed(), runs };
+}
+
+/** Whether the reader sees the text on the two sides of an edge apart. */
+function separatesText(element: Element): boolean {
+  if (!element.checkVisibility()) return false; // no box, so no edge
+  if (element.localName === "br") return true;
+  const { display, float } = getComputedStyle(element);
+  // A drop cap floats next to the rest of its word. The parts of a formula are
+  // boxes ("block math") in one line.
+  return float === "none" && !/inline|ruby|math/.test(display);
 }
 
 /** Whether text directly inside the element is visible. */

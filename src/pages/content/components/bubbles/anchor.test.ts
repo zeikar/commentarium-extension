@@ -60,6 +60,59 @@ describe("buildTextIndex", () => {
     expect(resolve(anchorOf(rangeOf("three")))?.toString()).toBe("three");
   });
 
+  it.each([
+    ["<p>I came.<br>I saw.<br>I conquered.</p>", "I came. I saw. I conquered."],
+    ["<h2>Title</h2><p>First.</p><p>Second.</p>", "Title First. Second."],
+    ["<ul><li>one</li><li>two</li></ul>", "one two"],
+    ["<table><tr><td>Revenue</td><td>100</td><td>200</td></tr></table>",
+      "Revenue 100 200"],
+    ["<div><b>one</b></div><!-- --><i>two</i>", "one two"],
+    ["one<hr>two", "one two"],
+    ['one<div contenteditable="">typed</div>two', "one two"],
+  ])("puts a space where the reader sees a break: %s", (html, text) => {
+    document.body.innerHTML = html;
+    expect(buildTextIndex().text).toBe(text);
+
+    // It is not in the page, so the way to a range and back goes around it.
+    const range = document.createRange();
+    range.selectNodeContents(document.body);
+    const anchor = anchorOf(range);
+    expect(anchor.exact).toBe(text);
+    expect(resolve(anchor)?.toString()).toBe(range.toString());
+  });
+
+  it("adds no space inside a word", () => {
+    document.body.innerHTML = `
+      <p><span style="float: left">O</span>nce</p>
+      <p>bo<b>ld</b><wbr>er</p>
+      <p><i style="display: inline-block">S</i><i style="display: inline-block">ale</i></p>
+      <p>al<br style="display: none"><b hidden><i style="display: block">x</i></b>so</p>
+      <p>a<span style="display: contents">ny</span></p>`;
+    expect(buildTextIndex().text.trim()).toBe("Once bolder Sale also any");
+  });
+
+  it("maps positions beside a space that it added", () => {
+    document.body.innerHTML = "<p>one</p><p>two</p><p>three</p>";
+    const [one, two, three] = document.querySelectorAll("p");
+    const index = buildTextIndex();
+    const range = document.createRange();
+
+    // A triple click selects up to the start of the next paragraph.
+    range.setStart(two, 0);
+    range.setEnd(three, 0);
+    expect(describeRange(range, index)).toMatchObject({
+      exact: "two",
+      prefix: "one ",
+      suffix: " three",
+    });
+
+    range.setStart(one.firstChild!, 3);
+    range.setEnd(two.firstChild!, 2);
+    const anchor = anchorOf(range);
+    expect(anchor).toMatchObject({ exact: "tw", prefix: "one ", suffix: "o three" });
+    expect(resolve(anchor)?.startContainer).toBe(two.firstChild);
+  });
+
   it("indexes text directly inside a display: contents wrapper", () => {
     document.body.innerHTML = `
       <div style="display: contents">shown
