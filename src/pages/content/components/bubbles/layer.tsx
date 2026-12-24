@@ -10,6 +10,7 @@ import {
 import { flushSync } from "react-dom";
 import type { CommentAnchor } from "@pages/background/bubbles/api";
 import { buildTextIndex, resolveAnchor } from "./anchor";
+import type { Box } from "./bubbleShape";
 import { type Crowd, findCrowds, isNew } from "./groups";
 import { isOnDark, setHighlight } from "./highlights";
 import {
@@ -43,7 +44,7 @@ interface BubbleLayerProps {
   on: boolean; // the settings, for this site
   quiet: boolean; // nobody speaks without being asked
   introduced: boolean; // the keeper has said what this is, on some page
-  isPanelOpen: boolean;
+  panel?: Box; // where it is, while it is open
   onOpenPanel: (anchor?: CommentAnchor) => void;
   focusRef: React.Ref<FocusAnchor>;
   postedRef: React.Ref<AddPosted>;
@@ -58,7 +59,7 @@ export default function BubbleLayer({
   on,
   quiet,
   introduced,
-  isPanelOpen,
+  panel,
   onOpenPanel,
   focusRef,
   postedRef,
@@ -68,7 +69,7 @@ export default function BubbleLayer({
   // The page can tell when there is a stage. So one comes not with the first
   // comment that its visitor writes, but with the panel, and then it stays.
   const [openedOn, setOpenedOn] = useState("");
-  if (isPanelOpen && openedOn !== pageUrl) setOpenedOn(pageUrl);
+  if (panel && openedOn !== pageUrl) setOpenedOn(pageUrl);
   const Stage = useLazy(
     loadStage,
     on && (comments.length > 0 || openedOn === pageUrl)
@@ -96,6 +97,7 @@ export default function BubbleLayer({
           openCount={config.openCount}
           quiet={quiet}
           introduced={introduced}
+          panel={panel}
           onOpenPanel={onOpenPanel}
           onFarewell={setFarewell}
         />

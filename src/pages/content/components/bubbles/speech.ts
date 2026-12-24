@@ -123,8 +123,11 @@ export class Speech {
     const near = lookAround(spot);
     // The reader's own may stand in front of others, with its bubble.
     const ofPosted = isNew(spot.crowd);
-    const creatures = this.spots.takenFrom(spot, { ofPosted });
-    const everything = this.spots.takenFrom(spot, { withBubbles: true });
+    const panel = this.bars.panel ?? [];
+    const creatures = this.spots.takenFrom(spot, { ofPosted }).concat(panel);
+    const everything = this.spots
+      .takenFrom(spot, { withBubbles: true })
+      .concat(panel);
     const content = contentOf(spot, who, isWhole);
     // A list can be at any of them.
     const speakers =
@@ -141,7 +144,7 @@ export class Speech {
       best(everything, true) ??
       best(creatures, true) ??
       best(creatures, false) ??
-      best([], false) ??
+      best([], false) ?? // and under the panel
       null
     );
   }
@@ -158,7 +161,7 @@ export class Speech {
     return placeNext(
       {
         ...this.question(spot, who, content, lookAround(spot)),
-        solid: this.spots.takenFrom(spot, {}),
+        solid: this.spots.takenFrom(spot, {}).concat(this.bars.panel ?? []),
         strict: !before.covers,
         isAsked: true,
       },
@@ -315,7 +318,9 @@ export class Speech {
       const isFree =
         say.place.covers ||
         !near.words.some((word) => touch(grow(box, -10), word));
-      if (isFree && box.left >= left && box.right <= right) return;
+      const { panel } = this.bars;
+      const isCut = say.isAsked && !!panel && touch(box, panel);
+      if (isFree && !isCut && box.left >= left && box.right <= right) return;
     }
     if (say.isAsked) {
       this.say(spot, say, this.answer(spot, say.who, say.isWhole));

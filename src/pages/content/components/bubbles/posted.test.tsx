@@ -12,6 +12,7 @@ import {
   removePage,
   said,
   scrollTo,
+  visible,
   wait,
 } from "./fakePage";
 import { shadowRoot } from "./shadowHost";
@@ -51,16 +52,26 @@ const expectNoChange = (before: ReturnType<typeof visibleToPage>) => {
   }
 };
 
+/** Where something of a crowd is in the window. */
+const boxOf = (crowd: HTMLElement, selector: string) => {
+  const { style } = crowd.querySelector<HTMLElement>(selector)!;
+  const px = (name: "left" | "top" | "width" | "height") =>
+    parseFloat(style[name]);
+  const left = parseFloat(crowd.style.left) + px("left");
+  const top = parseFloat(crowd.style.top) + px("top");
+  return new DOMRect(left, top, px("width"), px("height"));
+};
+
 /** A click in the middle of what the page doesn't see. */
 const pressOn = async (element: Element, target = document.body as Element) => {
-  const { left, top, width, height } = (element as HTMLElement).style;
-  const spot = element.closest<HTMLElement>(".spot")!.style;
+  const crowd = element.closest<HTMLElement>(".spot")!;
+  const { left, top, width, height } = boxOf(crowd, `.${element.classList[0]}`);
   const event = new MouseEvent("click", {
     bubbles: true,
     composed: true,
     cancelable: true,
-    clientX: parseFloat(spot.left) + parseFloat(left) + parseFloat(width) / 2,
-    clientY: parseFloat(spot.top) + parseFloat(top) + parseFloat(height) / 2,
+    clientX: left + width / 2,
+    clientY: top + height / 2,
   });
   target.dispatchEvent(event);
   await wait(1000);
@@ -68,6 +79,7 @@ const pressOn = async (element: Element, target = document.body as Element) => {
 };
 const mine = (selector: string) => posted()[0].querySelector(selector)!;
 
+const PANEL = { left: 600, top: 16, right: 1000, bottom: 700 };
 const BOX = '<div at="500 420 900 700" style="border: 1px solid black"></div>';
 
 describe("a posted comment", () => {
@@ -131,7 +143,7 @@ describe("a posted comment", () => {
     const { update } = await openPage({ comments: {}, html: "<p>Rain.</p>" });
     const { host } = shadowRoot;
     expect(shadowRoot.querySelector(".page")).toBeNull();
-    update({ isPanelOpen: true });
+    update({ panel: PANEL });
     await act(() => vi.dynamicImportSettled());
     await wait(1000);
     const page = shadowRoot.querySelector<HTMLElement>(".page")!;
@@ -148,11 +160,43 @@ describe("a posted comment", () => {
     await post("Same here.", "Rain.");
     expect(posted()).toHaveLength(1);
     expect(getComputedStyle(host).zoom).toBe(zoom);
-    update({ isPanelOpen: false });
+    update({ panel: undefined });
     await wait(1000);
     expect(shadowRoot.querySelector(".page")).toBe(page);
     expect(page.style.height).toBe(size);
     document.documentElement.style.zoom = "";
+  });
+
+  it("is not under the panel, where the others are", async () => {
+    const { update } = await openPage({ openCount: 1 });
+    const places = () => crowds().map((crowd) => boxOf(crowd, ".creature"));
+    const before = places();
+    const panel = { left: 76, top: 0, right: 1024, bottom: 700 };
+    update({ panel });
+    await wait(1000);
+    expect(places()).toEqual(before);
+    expect(visible(crowds().map((c) => c.querySelector(".creature")!))).toEqual(
+      []
+    );
+
+    await post("Me too.", "Two.");
+    expect(visible([mine(".creature")])).toHaveLength(1);
+    expect(boxOf(posted()[0], ".creature").right).toBeLessThan(76);
+    expect(places().slice(0, 3)).toEqual(before);
+
+    // Also when that is opened again, or moved, after the comment.
+    update({ panel: { ...panel, left: 0, right: 40 } });
+    await wait(1000);
+    expect(boxOf(posted()[0], ".creature").left).toBeGreaterThan(40);
+  });
+
+  it("without a quote is beside the panel as well", async () => {
+    const { update } = await openPage({ html: BOX });
+    const panel = { left: 700, top: 0, right: 1000, bottom: 700 };
+    update({ panel });
+    await post("Nice page.");
+    expect(boxOf(posted()[0], ".creature").right).toBeLessThan(700);
+    expect(said()).toEqual(["Nice page.about this page"]);
   });
 
   it("answers the user's clicks, which the page gets as if it weren't there", async () => {

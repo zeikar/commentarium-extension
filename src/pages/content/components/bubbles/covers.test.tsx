@@ -19,7 +19,7 @@ beforeEach(fakeLayout);
 afterEach(removePage);
 
 const PAINTED = "background-color: white";
-const bubble = () => shadowRoot.querySelector(".spot .bubble")!;
+const bubble = () => shadowRoot.querySelector<HTMLElement>(".spot .bubble")!;
 const creatureOn = (quote: string) =>
   crowdOn(quote).querySelector(".creature")!;
 
@@ -142,6 +142,26 @@ describe("beside a sidebar", () => {
     expect(length).toBeLessThan(7);
     const others = shadowRoot.querySelector(".others");
     expect(others).toHaveTextContent(`+${7 - length}`);
+  });
+});
+
+describe("our panel", () => {
+  it("cuts nothing off that the reader asks for", async () => {
+    const { update } = await openPage({ comments: { "Two.": ["Same."] } });
+    await click(creatureOn("Two."));
+    const right = () => {
+      const { left, width } = bubble().style;
+      return 40 + parseFloat(left) + parseFloat(width);
+    };
+    expect(right()).toBeGreaterThan(200);
+    update({ panel: { left: 200, top: 0, right: 1000, bottom: 700 } });
+    await wait(1000);
+    expect(right()).toBeLessThan(200);
+    // Nowhere is any room, and there it is all the same.
+    update({ panel: { left: 0, top: 0, right: 1000, bottom: 700 } });
+    await wait(1000);
+    expect(visible([bubble()])).toHaveLength(1);
+    expect(said()).toEqual(["Same."]);
   });
 });
 

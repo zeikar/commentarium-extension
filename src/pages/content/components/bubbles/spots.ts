@@ -1,4 +1,4 @@
-import { theWindow } from "./bars";
+import { type Bars, theWindow } from "./bars";
 import { shared, shift } from "./boxes";
 import type { BubblePlace } from "./bubblePlacement";
 import type { Box, BubbleContent, Point } from "./bubbleShape";
@@ -8,6 +8,8 @@ import { type Crew, recast } from "./crew";
 import type { ScrollFrame } from "./scrollFrame";
 import type { Ledge } from "./survey";
 import type { PageComment } from "./usePageBubbles";
+
+const FAR = 1000; // px. No bubble is that far from its sentence
 
 /** What a crowd says. */
 export interface Say {
@@ -95,6 +97,8 @@ export class Spots {
 
   private spots = new Map<string, Spot>();
 
+  constructor(private readonly bars: Bars) {}
+
   /** With a new range for each sentence, after a pass over the page. */
   update(crowds: Crowd[], frameOf: (crowd: Crowd) => ScrollFrame): void {
     const spots = new Map<string, Spot>();
@@ -162,10 +166,18 @@ export class Spots {
     spot: Spot,
     { withBubbles = false, ofPosted = false } // only by the reader's own
   ): Box[] {
-    return this.neighbors(spot)
+    const boxes = this.neighbors(spot)
       .filter(({ crowd }) => !ofPosted || isNew(crowd))
       .filter(({ frame }) => frame === spot.frame)
       .flatMap((other) => this.boxesOf(other, { withBubbles }));
+    const { panel } = this.bars;
+    if (panel && isNew(spot.crowd)) {
+      // Whoever writes in the panel would not see it there, nor after they have
+      // scrolled a little.
+      const { y } = this.corner(spot);
+      boxes.push({ ...panel, top: y - FAR, bottom: y + FAR });
+    }
+    return boxes;
   }
 
   /** What it stands on, in the window. */

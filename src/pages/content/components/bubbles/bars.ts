@@ -10,7 +10,8 @@ interface Bar {
 }
 
 interface Ink extends Box {
-  kind: "sidebar" | "header" | "ours"; // also a "header": a button, a dialog
+  // Also a "header": a button, a dialog.
+  kind: "sidebar" | "header" | "ours" | "panel";
 }
 
 /**
@@ -20,6 +21,8 @@ interface Ink extends Box {
 export class Bars {
   /** What of ours stays there too: the keeper and its bubble. */
   own: Box[] = [];
+  /** Our panel, while it is open. It lies over everything. */
+  panel?: Box;
 
   private bars: Bar[] = [];
 
@@ -58,7 +61,8 @@ export class Bars {
       const kind: Ink["kind"] = isColumn(bar) ? "sidebar" : "header";
       return inkOf(bar).map((box) => ({ ...shift(box, left, top), kind }));
     });
-    const own = this.own.map((box) => ({ ...box, kind: "ours" as const }));
+    const own = this.own.map((box): Ink => ({ ...box, kind: "ours" }));
+    if (this.panel) own.push({ ...this.panel, kind: "panel" });
     return [...ink, ...own].filter((box) => touch(box, part));
   }
 

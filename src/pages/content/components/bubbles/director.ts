@@ -45,9 +45,9 @@ export class Director {
   readonly speech: Speech;
   hasKeeper = false; // if there are others whose comments it can speak of
 
-  private readonly spots = new Spots();
-  private readonly frames: ScrollFrames;
   private readonly bars = new Bars();
+  private readonly spots = new Spots(this.bars);
+  private readonly frames: ScrollFrames;
   private readonly covers = new Covers(this.spots, this.bars);
   private readonly corner = new Corner(this.bars);
   private readonly visitors: Visitors;
@@ -124,6 +124,19 @@ export class Director {
     }
     this.follow();
     this.requestWork();
+  }
+
+  /**
+   * The panel was opened, closed or moved. Of those under it only the reader's
+   * own goes elsewhere, and what the reader has asked for.
+   */
+  setPanel(panel?: Box): void {
+    this.bars.panel = panel;
+    for (const { crowd, say } of this.spots.all()) {
+      if (isNew(crowd) || say?.isAsked) this.unchecked.add(crowd.id);
+    }
+    this.visitors.lookAgain();
+    this.keepUp();
   }
 
   /** The element of a crowd, which is moved without rendering it again. */
@@ -493,17 +506,16 @@ export class Director {
     if (canStay && isClear(old)) return before;
     const found = this.findNewPlace(spot, around);
     if (isClear(found.crew)) return found;
-    if (canStay) return before;
-    if (!isNew(spot.crowd)) return found;
+    if (!isNew(spot.crowd)) return canStay ? before : found;
     // Whoever has just written something wants to see it there. If need be that
     // is in front of someone else, who can't go away: the page would see it.
     const taken = this.spots.takenFrom(spot, { ofPosted: true });
     const instead = this.findNewPlace(spot, { ...around, taken });
-    const { crew, isInRow } =
-      !instead.crew || (found.crew && !isClear(instead.crew)) ? found : instead;
     // It is never free there, but that is no reason to begin again.
-    const isSame = old && crew && isAt(old, crew);
-    return { crew: isSame ? old : crew, isInRow };
+    if (old && instead.crew && isAt(old, instead.crew)) return before;
+    if (isClear(instead.crew)) return instead;
+    if (canStay) return before;
+    return found.crew ? found : instead;
   }
 
   private findNewPlace({ crowd }: Spot, around: Omit<Scene, "sentence">) {

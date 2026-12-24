@@ -6,6 +6,7 @@ import type {
   BubbleComment,
   CommentAnchor,
 } from "@pages/background/bubbles/api";
+import type { Box } from "./bubbleShape";
 import BubbleLayer from "./layer";
 import type { AddPosted } from "./usePageBubbles";
 import { type BubbleSettings, isOnFor, SETTINGS_KEY } from "./settings";
@@ -108,7 +109,7 @@ const postedRef = createRef<AddPosted>();
 
 interface PageProps {
   pageUrl?: string;
-  isPanelOpen?: boolean;
+  panel?: Box;
   onOpenPanel?: (anchor?: CommentAnchor) => void;
 }
 
@@ -121,7 +122,6 @@ function Page({ pageUrl = PAGE, ...props }: PageProps) {
       on={isOnFor(settings, location.hostname)}
       quiet={settings.quiet}
       introduced={settings.introduced}
-      isPanelOpen={false}
       onOpenPanel={() => {}}
       focusRef={{ current: null }}
       postedRef={postedRef}

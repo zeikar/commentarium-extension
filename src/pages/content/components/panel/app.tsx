@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import type { CommentAnchor } from "@pages/background/bubbles/api";
 import BubbleLayer, { type FocusAnchor } from "../bubbles/layer";
 import { isOnFor } from "../bubbles/settings";
@@ -241,6 +241,12 @@ export default function App() {
     },
   });
 
+  const panel = useMemo(() => {
+    if (!shown || !rect) return undefined;
+    const { x, y, w, h } = rect;
+    return { left: x, top: y, right: x + w, bottom: y + h };
+  }, [shown, rect]);
+
   const className =
     "commentarium-view" +
     (shown ? " open" : "") +
@@ -272,7 +278,7 @@ export default function App() {
         on={on}
         quiet={bubbleSettings.quiet}
         introduced={bubbleSettings.introduced}
-        isPanelOpen={shown}
+        panel={panel}
         onOpenPanel={openPanel}
         focusRef={focusRef}
         postedRef={postedRef}

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { CommentAnchor } from "@pages/background/bubbles/api";
 import type { Slot } from "./crew";
+import type { Box } from "./bubbleShape";
 import CrowdView from "./crowd";
 import { Director } from "./director";
 import { letDragsThrough } from "./drag";
@@ -17,6 +18,7 @@ export interface StageProps {
   openCount: number; // crowds that begin to speak without being asked
   quiet: boolean;
   introduced: boolean;
+  panel?: Box; // where it is, while it is open
   onOpenPanel: (anchor?: CommentAnchor) => void;
   onFarewell: (farewell: ReactNode) => void; // what to show without this
 }
@@ -32,6 +34,7 @@ export default function Stage({
   openCount,
   quiet,
   introduced,
+  panel,
   onOpenPanel,
   onFarewell,
 }: StageProps) {
@@ -47,6 +50,9 @@ export default function Stage({
       director.current = undefined;
     };
   }, []);
+
+  // First, for what the next one may have to find a place for.
+  useEffect(() => director.current!.setPanel(panel), [panel]);
 
   useEffect(() => {
     const { speech } = director.current!;

@@ -9,7 +9,7 @@ const layer = (isPanelOpen: boolean) => (
     on
     quiet={false}
     introduced
-    isPanelOpen={isPanelOpen}
+    panel={isPanelOpen ? new DOMRect(600, 16, 400, 700) : undefined}
     onOpenPanel={() => {}}
     focusRef={createRef()}
     postedRef={createRef()}

@@ -114,6 +114,14 @@ describe("App restore-on-mount geometry", () => {
     });
     expect(panel).toHaveClass("open");
     expect(panel.style.transform).toBe(rectToTransform(clamped, true, vw));
+    // The creatures keep out from under it.
+    const { x, y, w, h } = clamped;
+    expect(vi.mocked(BubbleLayer).mock.lastCall![0].panel).toEqual({
+      left: x,
+      top: y,
+      right: x + w,
+      bottom: y + h,
+    });
 
     // Parse the RENDERED translateX from the DOM to confirm the panel is
     // actually on-screen, not using the raw 99999 value.

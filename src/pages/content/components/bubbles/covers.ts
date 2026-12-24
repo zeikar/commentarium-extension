@@ -42,19 +42,20 @@ export class Covers {
       isUnder ||
       ink.some(({ kind, ...by }) => touch(box, by) && !except.includes(kind));
     // What the reader asked for is there until it has scrolled away under a
-    // header. A sidebar it passes by, however long that is.
+    // header. A sidebar it passes by, however long that is, and the panel is in
+    // front of it anyway.
     const isAsked = !!bubble && say.isAsked;
     const speaker = speakerOf(spot);
     const covered: Covered = {
       slots: slots.map(({ box }, i) =>
-        isCovered(box, isAsked && i === speaker ? ["sidebar"] : [])
+        isCovered(box, isAsked && i === speaker ? ["sidebar", "panel"] : [])
       ),
-      stroke: marker.some((box) => isCovered(box)),
+      stroke: marker.some((box) => isCovered(box, ["panel"])),
       // One that covers words already goes only with the one who speaks.
       bubble:
         !!bubble &&
         !bubble.covers &&
-        isCovered(bubble.box, isAsked ? ["sidebar", "header"] : []),
+        isCovered(bubble.box, isAsked ? ["sidebar", "header", "panel"] : []),
     };
     if (bubble && covered.slots[speaker]) covered.bubble = true;
     if (`${Object.values(covered)}` === `${Object.values(spot.covered)}`)
