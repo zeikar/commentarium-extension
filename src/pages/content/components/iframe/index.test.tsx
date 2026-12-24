@@ -2,6 +2,9 @@ import { describe, it, expect } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import IFrame from "./index";
 
+const spinner = (container: HTMLElement) =>
+  container.querySelector(".commentarium-iframe-loading");
+
 describe("IFrame", () => {
   it("renders the commentarium URL with surface=extension and anchors=1 appended", () => {
     const { container } = render(<IFrame url="https://example.com/page?v=1" />);
@@ -38,13 +41,14 @@ describe("IFrame", () => {
       <IFrame url="https://example.com/page?v=1" />,
     );
     const iframe = container.querySelector("iframe")!;
+    expect(spinner(container)).not.toBeNull();
     fireEvent.load(iframe);
-    expect(iframe).not.toHaveClass("hidden");
+    expect(spinner(container)).toBeNull();
 
     rerender(<IFrame url="https://example.com/page?v=1&utm_source=x#comments" />);
     expect(container.querySelector("iframe")).toBe(iframe);
     // onLoad will not fire again, so a re-shown spinner would never go away.
-    expect(iframe).not.toHaveClass("hidden");
+    expect(spinner(container)).toBeNull();
   });
 
   it("reloads the iframe when the page changes", () => {
@@ -56,6 +60,15 @@ describe("IFrame", () => {
 
     rerender(<IFrame url="https://example.com/page?v=2" />);
     expect(container.querySelector("iframe")).not.toBe(iframe);
-    expect(container.querySelector("iframe")).toHaveClass("hidden");
+    expect(spinner(container)).not.toBeNull();
+  });
+
+  it("can take the focus while loading, whatever classes the page styles", () => {
+    document.head.innerHTML =
+      "<style>.hidden, .loading { display: none }</style>";
+    const { container } = render(<IFrame url="https://example.com/" />);
+    expect(spinner(container)).not.toBeNull();
+    expect(container.querySelector("iframe")).toBeVisible();
+    document.head.innerHTML = "";
   });
 });

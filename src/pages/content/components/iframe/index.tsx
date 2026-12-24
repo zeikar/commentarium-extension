@@ -28,7 +28,10 @@ const IFrame: React.FC<IFrameProps> = ({ url, iframeRef }) => {
     <>
       {loading ? <Loading /> : null}
       <iframe
-        className={"commentarium-iframe-container" + (loading ? " hidden" : "")}
+        // No class for the loading state: many sites have their own rule for a
+        // name like "hidden", and an iframe that is not shown can't take the
+        // keyboard focus, which it may get before it has loaded.
+        className="commentarium-iframe-container"
         key={pageUrl}
         ref={iframeRef}
         // anchors=1 says that this version has the bridge (../panel/bridge.ts).
