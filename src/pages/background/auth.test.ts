@@ -135,11 +135,10 @@ describe("signIn.google", () => {
   // Helper: build a redirect URL that echoes the inbound `state` so the
   // state check passes before exercising the field under test.
   function echoStateRedirect(
-    fragmentExtras: Record<string, string>,
+    fragmentExtras: Record<string, string>
   ): (details: { url: string }) => Promise<string> {
     return async (details) => {
-      const inboundState =
-        new URL(details.url).searchParams.get("state") ?? "";
+      const inboundState = new URL(details.url).searchParams.get("state") ?? "";
       const fragment = new URLSearchParams({
         ...fragmentExtras,
         state: inboundState,
@@ -175,7 +174,7 @@ describe("signIn.google", () => {
 
     expect(result).toEqual({ ok: true, idToken: "google-id-token" });
     expect(chrome.identity.launchWebAuthFlow).toHaveBeenCalledWith(
-      expect.objectContaining({ interactive: true }),
+      expect.objectContaining({ interactive: true })
     );
     // Inspect the URL passed to launchWebAuthFlow: must carry the OAuth
     // params we depend on (response_type=token keeps the access-token
@@ -187,13 +186,13 @@ describe("signIn.google", () => {
     expect(launchUrl.searchParams.get("prompt")).toBe("select_account");
     expect(launchUrl.searchParams.get("scope")).toBe("openid email profile");
     expect(launchUrl.searchParams.get("redirect_uri")).toBe(
-      STUB_OAUTH.redirectURI,
+      STUB_OAUTH.redirectURI
     );
     expect(launchUrl.searchParams.get("state")).toBeTruthy();
 
     expect(GoogleAuthProvider.credential).toHaveBeenCalledWith(
       null,
-      STUB_OAUTH.accessToken,
+      STUB_OAUTH.accessToken
     );
     expect(signInWithCredential).toHaveBeenCalledOnce();
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -203,7 +202,7 @@ describe("signIn.google", () => {
 
   it("maps launchWebAuthFlow rejection (window closed) to auth/popup-closed-by-user", async () => {
     vi.mocked(chrome.identity.launchWebAuthFlow).mockRejectedValueOnce(
-      new Error("The user did not approve access."),
+      new Error("The user did not approve access.")
     );
 
     const result = await dispatchExternalMessage({
@@ -218,7 +217,7 @@ describe("signIn.google", () => {
 
   it("maps fragment error=access_denied to auth/popup-closed-by-user", async () => {
     vi.mocked(chrome.identity.launchWebAuthFlow).mockImplementationOnce(
-      echoStateRedirect({ error: "access_denied" }),
+      echoStateRedirect({ error: "access_denied" })
     );
 
     const result = await dispatchExternalMessage({
@@ -236,7 +235,7 @@ describe("signIn.google", () => {
       echoStateRedirect({
         error: "invalid_request",
         error_description: "bad request",
-      }),
+      })
     );
 
     const result = await dispatchExternalMessage({
@@ -253,7 +252,7 @@ describe("signIn.google", () => {
     // Use a fixed state value that the SW's crypto.randomUUID() will not
     // collide with. signInWithCredential must not run.
     vi.mocked(chrome.identity.launchWebAuthFlow).mockResolvedValueOnce(
-      `${STUB_OAUTH.redirectURI}#access_token=any&state=00000000-0000-4000-8000-000000000000` as never,
+      `${STUB_OAUTH.redirectURI}#access_token=any&state=00000000-0000-4000-8000-000000000000` as never
     );
 
     const result = await dispatchExternalMessage({
@@ -268,7 +267,7 @@ describe("signIn.google", () => {
 
   it("returns identity/no-access-token when the fragment is missing access_token", async () => {
     vi.mocked(chrome.identity.launchWebAuthFlow).mockImplementationOnce(
-      echoStateRedirect({}),
+      echoStateRedirect({})
     );
 
     const result = await dispatchExternalMessage({
@@ -285,7 +284,7 @@ describe("signIn.google", () => {
     // "http://[::1" is an unmistakably invalid URL the WHATWG URL
     // constructor rejects (unterminated IPv6 host).
     vi.mocked(chrome.identity.launchWebAuthFlow).mockResolvedValueOnce(
-      "http://[::1" as never,
+      "http://[::1" as never
     );
 
     const result = await dispatchExternalMessage({
@@ -341,7 +340,9 @@ describe("refreshSession", () => {
     });
 
     expect(result).toMatchObject({
-      error: expect.objectContaining({ code: expect.stringMatching(/^auth\//) }),
+      error: expect.objectContaining({
+        code: expect.stringMatching(/^auth\//),
+      }),
       signedOut: true,
     });
     expect(signOut).toHaveBeenCalledOnce();
@@ -381,9 +382,11 @@ describe("refreshSession", () => {
       uid: "user-x",
       getIdToken,
     };
-    vi.mocked(signOut).mockRejectedValueOnce(new Error("transient firebase failure"));
+    vi.mocked(signOut).mockRejectedValueOnce(
+      new Error("transient firebase failure")
+    );
     vi.mocked(chrome.identity.clearAllCachedAuthTokens).mockRejectedValueOnce(
-      new Error("transient identity failure"),
+      new Error("transient identity failure")
     );
 
     const result = await dispatchExternalMessage({
@@ -449,7 +452,7 @@ describe("signOut", () => {
     (firebase.auth as { currentUser: unknown }).currentUser = { uid: "x" };
 
     vi.mocked(signOut).mockRejectedValueOnce(
-      new Error("firebase signOut transient failure"),
+      new Error("firebase signOut transient failure")
     );
 
     const result = await dispatchExternalMessage({
@@ -457,7 +460,9 @@ describe("signOut", () => {
     });
 
     expect(result).toMatchObject({
-      error: expect.objectContaining({ code: expect.stringMatching(/^auth\//) }),
+      error: expect.objectContaining({
+        code: expect.stringMatching(/^auth\//),
+      }),
     });
     // chrome.identity cleanup still ran — important so a retried signIn.google
     // shows the chooser instead of being held hostage by stale OAuth tokens.
@@ -483,7 +488,7 @@ describe("getIdToken (handoff)", () => {
 
     const result = await dispatchExternalMessage(
       { type: "commentarium.auth.getIdToken" },
-      HANDOFF_SENDER,
+      HANDOFF_SENDER
     );
 
     expect(result).toEqual({ idToken: "handoff-id-token" });
@@ -496,7 +501,7 @@ describe("getIdToken (handoff)", () => {
 
     const result = await dispatchExternalMessage(
       { type: "commentarium.auth.getIdToken" },
-      HANDOFF_SENDER,
+      HANDOFF_SENDER
     );
 
     expect(result).toMatchObject({

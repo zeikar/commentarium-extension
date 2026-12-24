@@ -11,9 +11,9 @@ const TYPE_NAMESPACE = "commentarium.auth.";
 
 type AuthError = { code: string; message: string };
 type AuthResponse =
-  | { ok: true }                  // signOut
+  | { ok: true } // signOut
   | { ok: true; idToken: string } // signIn.* + refreshSession
-  | { idToken: string }           // getIdToken (handoff)
+  | { idToken: string } // getIdToken (handoff)
   | { error: AuthError; signedOut?: boolean };
 
 export function isIframeSurface(url: string | undefined): boolean {
@@ -70,11 +70,10 @@ chrome.runtime.onMessageExternal.addListener(
 
     void handle(type).then(
       (resp) => sendResponse(resp),
-      (err) =>
-        sendResponse({ error: asAuthError(err) }),
+      (err) => sendResponse({ error: asAuthError(err) })
     );
     return true;
-  },
+  }
 );
 
 async function handle(type: string): Promise<AuthResponse> {

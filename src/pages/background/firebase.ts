@@ -14,7 +14,7 @@ function readConfig() {
   if (missing.length > 0) {
     throw new Error(
       `firebase.ts: missing required env keys: ${missing.join(", ")}. ` +
-        `Set them in .env.local (see .env.example).`,
+        `Set them in .env.local (see .env.example).`
     );
   }
   return {
