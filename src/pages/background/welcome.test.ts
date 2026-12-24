@@ -21,6 +21,7 @@ beforeEach(async () => {
 it.each<Details>([
   { reason: "install" },
   { reason: "update", previousVersion: "0.3.3" },
+  { reason: "update", previousVersion: "0.3.4" },
 ])("opens the welcome page: %o", (details) => {
   install(details);
   expect(tabs()).toEqual([[PAGE]]);

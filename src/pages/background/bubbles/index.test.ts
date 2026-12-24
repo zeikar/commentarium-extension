@@ -5,6 +5,7 @@ import {
 } from "../../../../test-utils/vitest.setup";
 import type { BubblesConfig } from "./api";
 import { pageHash } from "./pageHash";
+import { pageId } from "./pageId";
 
 vi.mock("../firebase", () => ({ auth: {} }));
 
@@ -138,6 +139,30 @@ describe("what is sent", () => {
       });
     }
     expect(timeout.mock.calls).toEqual([[10_000], [10_000]]);
+  });
+
+  it.each([
+    "http://localhost:3000/",
+    "http://app.localhost/",
+    "http://127.0.0.1:8080/",
+    "http://192.168.0.1/admin",
+    "http://[::1]/",
+    "http://wiki/",
+    "http://printer.local/",
+    "http://wiki.corp/",
+    "http://nas.home.arpa/",
+  ])("never asks about %s, even if it is on the list", async (url) => {
+    serve({ list: { ...LIST, hashes: [await pageHash(pageId(url))] } });
+
+    expect(await ask(url)).toMatchObject({ status: "miss" });
+    expect(requests()).toEqual([LIST_URL]);
+  });
+
+  it("asks about a public site whose name looks like a local one", async () => {
+    const url = "https://localhost.example.co/";
+    serve({ list: { ...LIST, hashes: [await pageHash(pageId(url))] } });
+
+    expect(await ask(url)).toMatchObject({ status: "hit" });
   });
 
   it("answers miss for an address that names no page", async () => {

@@ -35,7 +35,7 @@ Node 22.22.2 or later is required (24.15+ and 26+ also work; see `engines.node` 
 4. Pin the extension to the toolbar (puzzle-piece menu).
 5. Click the icon on any page — the panel should slide in from the right with `commentarium.app/comments?url=…` loaded in the iframe.
 
-A welcome page opens in a tab the first time. While `package.json` is still at 0.3.3 it opens again on every reload of the extension, those of `npm run dev` included, because Chrome reports each as an update from 0.3.3.
+A welcome page opens in a tab the first time. While `package.json` is still below 0.4.0 it opens again on every reload of the extension, those of `npm run dev` included, because Chrome reports each as an update from 0.3.3.
 
 ## Working on on-page comments
 

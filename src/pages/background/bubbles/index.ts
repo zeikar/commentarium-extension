@@ -83,6 +83,12 @@ async function getBubbles(url: string | undefined): Promise<BubblesAnswer> {
   }
 }
 
+// IP addresses, "localhost", names without a dot, and endings that only local
+// networks use. What is there differs from one network to the next, so comments
+// from another one would be about something else.
+const PUBLIC_HOST =
+  /\.(?!(localhost|local|test|internal|intranet|private|corp|home|lan|arpa)$)[a-z][^.]*$/;
+
 async function isListed(pageUrl: string, list: PageList): Promise<boolean> {
   let id: string;
   try {
@@ -90,6 +96,7 @@ async function isListed(pageUrl: string, list: PageList): Promise<boolean> {
   } catch {
     return false; // no page ID, so nobody can have commented on it
   }
+  if (!PUBLIC_HOST.test(new URL(pageUrl).hostname)) return false;
   return list.hashes.includes(await pageHash(id));
 }
 
