@@ -6,7 +6,7 @@ import {
 } from "firebase/auth/web-extension";
 import { auth } from "./firebase";
 
-const ALLOWED_ORIGIN = "https://commentarium.app";
+export const ALLOWED_ORIGIN = "https://commentarium.app";
 const TYPE_NAMESPACE = "commentarium.auth.";
 
 type AuthError = { code: string; message: string };
@@ -16,7 +16,7 @@ type AuthResponse =
   | { idToken: string }           // getIdToken (handoff)
   | { error: AuthError; signedOut?: boolean };
 
-function isIframeSurface(url: string | undefined): boolean {
+export function isIframeSurface(url: string | undefined): boolean {
   if (!url) return false;
   let parsed: URL;
   try {
@@ -308,5 +308,3 @@ async function performSignOutCleanup(): Promise<void> {
 
   if (bestEffortError) throw bestEffortError;
 }
-
-export {};

@@ -10,8 +10,12 @@ Element.prototype.hasPointerCapture = function () {
   return false;
 };
 
-// chrome.runtime.onMessage (existing — kept for the existing panel/app test)
-type ChromeMessageListener = (msg: unknown, sender: unknown) => void;
+// chrome.runtime.onMessage
+type ChromeMessageListener = (
+  msg: unknown,
+  sender: unknown,
+  sendResponse: (response?: unknown) => void,
+) => boolean | void;
 const messageListeners: ChromeMessageListener[] = [];
 const onMessageAddListener = vi.fn((cb: ChromeMessageListener) => {
   messageListeners.push(cb);
@@ -108,8 +112,19 @@ const storageLocalRemove = vi.fn(async (keys: string | string[]) => {
   for (const k of arr) storageMap.delete(k);
 });
 
+// chrome.tabs.sendMessage — the worker's relays to a content script.
+const tabsSendMessage = vi.fn(async (_tabId: number, _msg: unknown) => undefined);
+
+// No test may reach the network: a test that expects a request says what it
+// answers with vi.mocked(fetch).
+const rejectFetch = async (input: RequestInfo | URL): Promise<Response> => {
+  throw new Error(`unexpected fetch: ${input}`);
+};
+const fetchStub = vi.fn(rejectFetch);
+
 (globalThis as unknown as { chrome: unknown }).chrome = {
   runtime: {
+    id: "stub-extension-id",
     onMessage: { addListener: onMessageAddListener, removeListener: onMessageRemoveListener },
     onMessageExternal: { addListener: onMessageExternalAddListener, removeListener: onMessageExternalRemoveListener },
   },
@@ -127,6 +142,7 @@ const storageLocalRemove = vi.fn(async (keys: string | string[]) => {
   storage: {
     local: { set: storageLocalSet, get: storageLocalGet, remove: storageLocalRemove },
   },
+  tabs: { sendMessage: tabsSendMessage },
 };
 
 beforeEach(() => {
@@ -160,17 +176,28 @@ beforeEach(() => {
   storageLocalGet.mockClear();
   storageLocalRemove.mockClear();
   storageMap.clear();
+
+  tabsSendMessage.mockClear();
+
+  // Reassigned, not only reset: some tests replace the global.
+  fetchStub.mockReset();
+  fetchStub.mockImplementation(rejectFetch);
+  globalThis.fetch = fetchStub;
 });
 
 // --- helpers exported for test use --------------------------------
 
+/**
+ * Dispatch a synthetic onMessage event. Listeners run before this returns; the
+ * promise resolves as for dispatchExternalMessage.
+ */
 export function dispatchChromeMessage(
   msg: unknown,
   sender: unknown = {},
-): void {
-  for (const l of [...messageListeners]) {
-    l(msg, sender);
-  }
+): Promise<unknown> {
+  return dispatch((sendResponse) =>
+    [...messageListeners].map((l) => l(msg, sender, sendResponse)),
+  );
 }
 
 /**
@@ -182,28 +209,27 @@ export function dispatchExternalMessage(
   msg: unknown,
   sender: Partial<chrome.runtime.MessageSender> = {},
 ): Promise<unknown> {
+  const fullSender: chrome.runtime.MessageSender = {
+    origin: "https://commentarium.app",
+    url: "https://commentarium.app/comments?url=https%3A%2F%2Fexample.com%2F&surface=extension",
+    tab: { id: 42 } as chrome.tabs.Tab,
+    frameId: 0,
+    ...sender,
+  };
+  return dispatch((sendResponse) =>
+    [...externalListeners].map((l) => l(msg, fullSender, sendResponse)),
+  );
+}
+
+function dispatch(
+  callListeners: (
+    sendResponse: (response?: unknown) => void,
+  ) => (boolean | void)[],
+): Promise<unknown> {
   return new Promise((resolve) => {
-    const fullSender: chrome.runtime.MessageSender = {
-      origin: "https://commentarium.app",
-      url: "https://commentarium.app/comments?url=https%3A%2F%2Fexample.com%2F&surface=extension",
-      tab: { id: 42 } as chrome.tabs.Tab,
-      frameId: 0,
-      ...sender,
-    };
-    let called = false;
-    const sendResponse = (response?: unknown) => {
-      called = true;
-      resolve(response);
-    };
-    let kept = false;
-    for (const l of [...externalListeners]) {
-      const ret = l(msg, fullSender, sendResponse);
-      if (ret === true) kept = true;
-    }
-    if (!kept && !called) {
-      // Handler did not return true and did not call sendResponse synchronously.
-      // Treat as a silent drop.
-      setTimeout(() => resolve(undefined), 0);
-    }
+    const kept = callListeners(resolve).includes(true);
+    // No handler returned true. Unless one already answered, treat it as a
+    // silent drop.
+    if (!kept) setTimeout(() => resolve(undefined), 0);
   });
 }
