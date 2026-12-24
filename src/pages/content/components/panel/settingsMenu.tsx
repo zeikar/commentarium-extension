@@ -76,7 +76,7 @@ function Menu({ settings }: { settings: BubbleSettings }) {
 }
 
 interface ToggleProps {
-  menu: RefObject<Element>;
+  menu: RefObject<HTMLElement>;
   where: string;
   on: boolean;
   disabled?: boolean;

@@ -389,7 +389,7 @@ describe("the user's clicks", () => {
     expect(said()).toEqual(["First!"]);
     // Or anything of what says what it is for.
     const { className } = observe.mock.lastCall![0];
-    expect(className).toBe("bubble block");
+    expect(className).toBe("keeper-front");
 
     confirm.mockReturnValue(true);
     await click(button(name));
@@ -418,6 +418,70 @@ describe("the user's clicks", () => {
       "Show on-page comments everywhere?",
     ]);
     expect(creatures()).toHaveLength(0);
+  });
+
+  /** Where our elements are drawn, in a layout that has none for them. */
+  const drawAs = (rectOf: (element: Element) => DOMRect | undefined) => {
+    const { getBoundingClientRect } = Element.prototype;
+    const others = vi.mocked(getBoundingClientRect).getMockImplementation()!;
+    vi.mocked(getBoundingClientRect).mockImplementation(function (
+      this: Element
+    ) {
+      return rectOf(this) ?? others.call(this);
+    });
+  };
+
+  it("need none half a second after the bubble has begun to open", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await openPage();
+    const { getBoundingClientRect } = Element.prototype;
+    const others = vi.mocked(getBoundingClientRect).getMockImplementation()!;
+    fireEvent.click(keeper());
+    const openedAt = performance.now();
+    // It pops up for 320 ms, and with it everything that it is made of.
+    vi.mocked(getBoundingClientRect).mockImplementation(function (
+      this: Element
+    ) {
+      const share = Math.min(1, (performance.now() - openedAt) / 320);
+      if (!this.closest(".bubble")) return others.call(this);
+      return new DOMRect(300, 300, 236 * share, 150 * share);
+    });
+    await wait(600);
+    fireEvent.click(button("Hide everywhere"));
+    await wait(100);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(creatures()).toHaveLength(0);
+  });
+
+  it("need one where the page has shrunk the button to a speck", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(236);
+    await openPage();
+    drawAs((e) =>
+      e.closest(".keeper") ? new DOMRect(300, 300, 236 / 16, 9) : undefined
+    );
+    await press("Hide everywhere");
+    expect(confirm).toHaveBeenCalledOnce();
+
+    // As with "zoom: 0.8", which some pages have for everything.
+    drawAs((e) =>
+      e.closest(".keeper") ? new DOMRect(300, 300, 188.6, 150) : undefined
+    );
+    await wait(1000);
+    await click(button("Hide everywhere"));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(creatures()).toHaveLength(0);
+  });
+
+  it("need one where the page has taken our styles away", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await openPage();
+    const sheets = [...shadowRoot.adoptedStyleSheets];
+    shadowRoot.adoptedStyleSheets = [];
+    await press("Hide everywhere");
+    shadowRoot.adoptedStyleSheets = sheets;
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(creatures()).toHaveLength(3);
   });
 
   it("in the panel's menu undo it as well", async () => {

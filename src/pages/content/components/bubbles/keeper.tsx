@@ -42,7 +42,7 @@ interface KeeperProps {
 export default function Keeper(props: KeeperProps) {
   const { slot, commentCount, introduced, director } = props;
   const element = useRef<HTMLDivElement>(null);
-  const bubble = useRef<HTMLDivElement>(null);
+  const front = useRef<HTMLDivElement>(null);
   const { mode, toggle, onPlaced, handlers } = useKeeperMode(
     element,
     introduced
@@ -77,7 +77,7 @@ export default function Keeper(props: KeeperProps) {
       />
       {mode !== "silent" && (
         <KeeperBubble
-          bubbleRef={bubble}
+          frontRef={front}
           slot={slot}
           mode={mode}
           director={director}
@@ -89,7 +89,7 @@ export default function Keeper(props: KeeperProps) {
               : `Strangers left ${count} on this page.`}
           </p>
           {mode === "controls" && (
-            <Controls {...props} bubble={bubble} onWake={startle} />
+            <Controls {...props} front={front} onWake={startle} />
           )}
           <p className="product">
             Commentarium
@@ -116,7 +116,7 @@ function useStartle(): [boolean, () => void] {
 }
 
 interface KeeperBubbleProps {
-  bubbleRef: RefObject<HTMLDivElement>;
+  frontRef: RefObject<HTMLDivElement>; // nothing, but right in front of all of it
   slot: Slot;
   mode: Mode;
   director: Director;
@@ -126,7 +126,7 @@ interface KeeperBubbleProps {
 
 /** Unseen until its size is known, and with that its place. */
 function KeeperBubble({
-  bubbleRef,
+  frontRef,
   slot,
   mode,
   director,
@@ -152,42 +152,49 @@ function KeeperBubble({
 
   const box = place?.box ?? { left: 0, top: 0 };
   const tail = place && { x: place.tip.x - box.left, y: place.tip.y - box.top };
+  const area = {
+    left: box.left,
+    top: box.top,
+    width: WIDTH,
+    height: place?.size.height,
+  };
   return (
-    <div
-      ref={bubbleRef}
-      className={
-        "bubble block" +
-        (place ? "" : " measured") +
-        (place?.covers ? " over-words" : "")
-      }
-      role="group"
-      aria-label="Commentarium on this page"
-      style={{
-        left: box.left,
-        top: box.top,
-        width: WIDTH,
-        height: place?.size.height,
-        transformOrigin: tail ? `${tail.x}px ${tail.y}px` : undefined,
-      }}
-    >
-      {place && <Outline size={place.size} tail={tail!} />}
+    <>
       <div
-        ref={words}
-        className="keeper-words"
-        style={{ left: PADDING[0], top: PADDING[1], right: PADDING[0] }}
+        className={
+          "bubble block" +
+          (place ? "" : " measured") +
+          (place?.covers ? " over-words" : "")
+        }
+        role="group"
+        aria-label="Commentarium on this page"
+        style={{
+          ...area,
+          transformOrigin: tail ? `${tail.x}px ${tail.y}px` : undefined,
+        }}
       >
-        {children}
+        {place && <Outline size={place.size} tail={tail!} />}
+        <div
+          ref={words}
+          className="keeper-words"
+          style={{ left: PADDING[0], top: PADDING[1], right: PADDING[0] }}
+        >
+          {children}
+        </div>
       </div>
-    </div>
+      {/* For useSight.ts, which must not take the pop-up for the page moving
+          the bubble. */}
+      <div ref={frontRef} className="keeper-front" style={area} />
+    </>
   );
 }
 
 type ControlsProps = Pick<KeeperProps, "director" | "onFarewell"> & {
-  bubble: RefObject<Element>;
+  front: RefObject<HTMLElement>; // of the bubble
   onWake: () => void;
 };
 
-function Controls({ bubble, director, onWake, onFarewell }: ControlsProps) {
+function Controls({ front, director, onWake, onFarewell }: ControlsProps) {
   const hide = (where: string, setOn: (on: boolean) => Promise<void>) => {
     void setOn(false);
     onFarewell(
@@ -205,7 +212,7 @@ function Controls({ bubble, director, onWake, onFarewell }: ControlsProps) {
     <>
       <div className="keys">
         <SeenButton
-          context={bubble}
+          context={front}
           question="Wake everyone, also on other pages?"
           onClick={() => {
             onWake();
@@ -216,7 +223,7 @@ function Controls({ bubble, director, onWake, onFarewell }: ControlsProps) {
           Wake everyone
         </SeenButton>
         <SeenButton
-          context={bubble}
+          context={front}
           question="Keep everyone quiet, also on other pages?"
           onClick={() => {
             director.quietAll();
@@ -229,7 +236,7 @@ function Controls({ bubble, director, onWake, onFarewell }: ControlsProps) {
       <p className="gone">
         <span>Want us gone?</span>
         <SeenButton
-          context={bubble}
+          context={front}
           question={`Hide on-page comments ${here}?`}
           aria-label="Hide on this site"
           onClick={() => hide(here, (on) => setOnSite(hostname, on))}
@@ -238,7 +245,7 @@ function Controls({ bubble, director, onWake, onFarewell }: ControlsProps) {
         </SeenButton>
         {" · "}
         <SeenButton
-          context={bubble}
+          context={front}
           question="Hide on-page comments everywhere?"
           aria-label="Hide everywhere"
           onClick={() => hide("everywhere", setOnEverywhere)}

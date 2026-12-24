@@ -8,7 +8,7 @@ import { isTrustedEvent } from "./trusted";
 import { useSight } from "./useSight";
 
 interface SeenButtonProps extends ComponentPropsWithoutRef<"button"> {
-  context: RefObject<Element>; // all of what says what the button is for
+  context: RefObject<HTMLElement>; // all of what says what the button is for
   question: string;
   hasFocus?: boolean; // from the beginning
   onClick: () => void;
