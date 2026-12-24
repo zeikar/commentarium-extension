@@ -2,6 +2,7 @@ import reloadOnUpdate from "virtual:reload-on-update-in-background-script";
 
 import "./auth";
 import "./bubbles";
+import "./welcome";
 
 reloadOnUpdate("pages/background");
 

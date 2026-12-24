@@ -204,6 +204,13 @@ const storageLocalRemove = vi.fn(async (keys: string | string[]) => {
   for (const k of arr) storageMap.delete(k);
 });
 
+// chrome.runtime.onInstalled, chrome.tabs.create and chrome.windows.create — the
+// welcome page.
+const onInstalledAddListener = vi.fn();
+const getURL = (path: string) => `chrome-extension://stub-extension-id/${path}`;
+const tabsCreate = vi.fn(async (_properties: unknown) => ({}));
+const windowsCreate = vi.fn(async (_data: unknown) => ({}));
+
 // chrome.tabs.sendMessage — the worker's relays to a content script.
 const tabsSendMessage = vi.fn(async (_tabId: number, _msg: unknown) => undefined);
 
@@ -217,7 +224,9 @@ const fetchStub = vi.fn(rejectFetch);
 (globalThis as unknown as { chrome: unknown }).chrome = {
   runtime: {
     id: "stub-extension-id",
+    getURL,
     sendMessage: runtimeSendMessage,
+    onInstalled: { addListener: onInstalledAddListener },
     onMessage: { addListener: onMessageAddListener, removeListener: onMessageRemoveListener },
     onMessageExternal: { addListener: onMessageExternalAddListener, removeListener: onMessageExternalRemoveListener },
   },
@@ -236,7 +245,8 @@ const fetchStub = vi.fn(rejectFetch);
     local: { set: storageLocalSet, get: storageLocalGet, remove: storageLocalRemove },
     onChanged: { addListener: storageOnChangedAddListener, removeListener: storageOnChangedRemoveListener },
   },
-  tabs: { sendMessage: tabsSendMessage },
+  tabs: { create: tabsCreate, sendMessage: tabsSendMessage },
+  windows: { create: windowsCreate },
 };
 
 beforeEach(() => {
@@ -274,6 +284,9 @@ beforeEach(() => {
   storageOnChangedRemoveListener.mockClear();
   storageListeners.length = 0;
 
+  onInstalledAddListener.mockClear();
+  tabsCreate.mockClear();
+  windowsCreate.mockClear();
   tabsSendMessage.mockClear();
 
   runtimeSendMessage.mockReset();

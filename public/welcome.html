@@ -1,0 +1,1618 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Welcome to Commentarium</title>
+    <link rel="icon" href="commentarium-logo-32.png" />
+    <!--
+      Opened by background/welcome.ts. What it says about data has to match the
+      code and the privacy policy, and the names of buttons and switches have to
+      match keeper.tsx and settingsMenu.tsx.
+      The creatures are written out from creatureShapes.ts, the outlines of the
+      bubbles come from bubbleShape.ts.
+    -->
+    <style>
+      @font-face {
+        font-family: "Commentarium Voice";
+        src: url("voice.woff2") format("woff2");
+        font-weight: 500 800;
+      }
+
+      :root {
+        --ink: #141210;
+        --paper: #fff;
+        --text: #141210;
+        --line: #141210;
+        --link: #1c49d8;
+        --marker: #ffe14d;
+        --marker-end: #ffe14d;
+        --on-marker: #141210;
+        --selection: #b3d6fd;
+        --focus: #2f64ff;
+        --voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold",
+          system-ui, sans-serif;
+        color-scheme: light dark;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --paper: #14161a;
+          --text: #ece9e3;
+          --line: #8b877e;
+          --link: #a9c0ff;
+          --marker: #7d5800;
+          --marker-end: #f2b21c;
+          --on-marker: #fff6da;
+          --selection: #2c5a94;
+          --focus: #8fb0ff;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 52px 40px 88px;
+        background-color: var(--paper);
+        color: var(--text);
+        font: 17px/1.55 system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      h1,
+      h2,
+      h3,
+      p,
+      dl,
+      dd {
+        margin: 0;
+      }
+
+      h1,
+      h2,
+      h3 {
+        font-family: var(--voice);
+        font-weight: 800;
+        text-wrap: balance;
+      }
+
+      h2 {
+        font-size: 29px;
+        line-height: 1.12;
+      }
+
+      p + p,
+      h2 + p,
+      dd p + p {
+        margin-top: 10px;
+      }
+
+      a {
+        color: var(--link);
+        text-underline-offset: 3px;
+      }
+
+      :focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 3px;
+        border-radius: 4px;
+      }
+
+      mark {
+        background-color: var(--marker);
+        color: var(--on-marker);
+      }
+
+      /* ---- the top ---- */
+
+      .title {
+        display: flex;
+        align-items: last baseline;
+        font-size: clamp(52px, 10vw - 8px, 104px);
+        line-height: 0.98;
+      }
+
+      .title h1 {
+        flex: none;
+        font-size: 1em;
+        letter-spacing: -0.02em;
+      }
+
+      .title mark {
+        padding: 0 0.07em;
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+      }
+
+      /* It stands on the marker, which runs on from the last word. */
+      .crowd {
+        position: relative;
+        flex: none;
+        width: 4.5em;
+        height: 0.7em;
+      }
+
+      .crowd .creature {
+        position: absolute;
+        right: 0;
+        bottom: -0.27em;
+        width: 3.9em;
+        height: auto;
+      }
+
+      .crowd .stroke {
+        position: absolute;
+        left: -1px;
+        bottom: -0.32em;
+        width: 100%;
+        height: auto;
+      }
+
+      .crowd .bubble {
+        left: 9%;
+        bottom: 155%;
+        width: 196px;
+      }
+
+      .lead {
+        max-width: 41em;
+        margin-top: 48px;
+        font-size: 21px;
+        line-height: 1.48;
+      }
+
+      .lead + .lead {
+        margin-top: 14px;
+      }
+
+      /* ---- creatures and bubbles ---- */
+
+      svg {
+        display: block;
+      }
+
+      .creature :is(path, circle),
+      .outline path {
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+
+      /* A white edge like a sticker's: a fat copy underneath. */
+      .edge :is(path, circle) {
+        fill: #fff;
+        stroke: #fff;
+        stroke-width: 4.1;
+      }
+
+      .edge .arm {
+        fill: none;
+        stroke-width: 8.4;
+      }
+
+      .ink :is(.skin, .horn, .rim, .lid, .arm, .marks, .mouth) {
+        stroke: var(--ink);
+        stroke-width: 1.7;
+      }
+
+      .ink .skin,
+      .ink .lid {
+        fill: var(--color);
+      }
+
+      .ink :is(.horn, .white, .tooth) {
+        fill: #fff;
+      }
+
+      .ink :is(.pupil, .mouth) {
+        fill: var(--ink);
+      }
+
+      .ink :is(.rim, .marks, .arm) {
+        fill: none;
+      }
+
+      .ink .marks {
+        stroke-width: 1.4;
+      }
+
+      .ink .arm {
+        stroke-width: 6;
+      }
+
+      .ink .sleeve {
+        stroke: var(--color);
+        stroke-width: 2.6;
+      }
+
+      .stroke {
+        fill: url("#marker");
+      }
+
+      .marker-start {
+        stop-color: var(--marker);
+      }
+
+      .marker-end {
+        stop-color: var(--marker-end);
+      }
+
+      .bubble {
+        position: absolute;
+        z-index: 1;
+        display: grid;
+        place-items: center;
+        width: 206px;
+        min-height: 62px;
+        margin: 0;
+        padding: 8px 18px;
+        color: var(--ink);
+        font: 700 17px/1.16 var(--voice);
+        letter-spacing: -0.005em;
+        text-align: center;
+        text-wrap: balance;
+      }
+
+      .bubble > :not(.outline) {
+        position: relative;
+      }
+
+      .bubble small {
+        display: block;
+        margin-top: 2px;
+        color: #6b655b;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      /* It is stretched to whatever size the words need. */
+      .outline {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        fill: #fff;
+        stroke: var(--ink);
+        stroke-width: 2.4;
+      }
+
+      .outline path {
+        vector-effect: non-scaling-stroke;
+      }
+
+      .outline.narrow {
+        display: none;
+      }
+
+      /* ---- the four things to know, beside a page that shows them ---- */
+
+      .ideas {
+        margin-top: 72px;
+      }
+
+      .idea {
+        display: grid;
+        grid-template-columns: minmax(290px, 380px) minmax(590px, 1fr);
+        column-gap: clamp(36px, 5vw, 64px);
+      }
+
+      .idea > div:first-child {
+        padding: 30px 0;
+      }
+
+      .page {
+        position: relative;
+        padding: 34px 40px;
+        border: solid var(--line);
+        border-width: 0 2.4px;
+        font: 20px/1.6 Georgia, "Iowan Old Style", "Times New Roman", serif;
+      }
+
+      .idea:first-child .page {
+        border-top-width: 2.4px;
+        border-radius: 17px 19px 0 0;
+      }
+
+      .idea:last-child .page {
+        border-bottom-width: 2.4px;
+        border-radius: 0 0 16px 18px;
+      }
+
+      .page h3 {
+        max-width: 6.5em;
+        margin-bottom: 18px;
+        font: 700 35px/1.14 Georgia, "Iowan Old Style", "Times New Roman", serif;
+        text-wrap: initial;
+      }
+
+      /* Of no width, at the end of the words it belongs to. */
+      .spot {
+        position: relative;
+        display: inline-block;
+        width: 0;
+        height: 1em;
+        vertical-align: baseline;
+      }
+
+      .spot > * {
+        position: absolute;
+      }
+
+      .says {
+        border-bottom: 2.5px solid #fb4a32;
+      }
+
+      .selected {
+        background-color: var(--selection);
+        color: inherit;
+      }
+
+      .stands .stroke {
+        left: -1px;
+        top: -1px;
+      }
+
+      .stands .creature {
+        left: 12px;
+        bottom: -11px;
+      }
+
+      .stands .bubble {
+        left: 82px;
+        bottom: 54px;
+        width: 190px;
+      }
+
+      .box {
+        position: relative;
+        margin-top: 74px;
+        padding: 16px 20px 17px;
+        border: 2px solid var(--line);
+      }
+
+      /* ---- this one can be woken: <details>, for there is no script here ---- */
+
+      .sleeper {
+        position: absolute;
+        right: 18px;
+        bottom: 100%;
+        width: 106px;
+        font-size: 17px;
+      }
+
+      .sleeper summary {
+        position: relative;
+        display: block;
+        cursor: pointer;
+        border-radius: 10px;
+      }
+
+      .sleeper summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .sleeper .paws {
+        position: absolute;
+        left: 50%;
+        bottom: 0;
+        transform: translate(-50%, 50%);
+      }
+
+      .sleeper .body {
+        transform: translateY(3px) scale(1.05, 0.88);
+        transform-origin: 0 -5.6px;
+        transition: transform 0.35s cubic-bezier(0.3, 1.35, 0.5, 1);
+      }
+
+      .sleeper .open {
+        opacity: 0;
+        transform: scaleY(0.15);
+        transition: transform 0.22s cubic-bezier(0.3, 1.7, 0.5, 1), opacity 0.1s;
+      }
+
+      .sleeper[open] :is(.body, .open),
+      .sleeper summary:is(:hover, :focus-visible) .first .open {
+        opacity: 1;
+        transform: none;
+      }
+
+      .sleeper[open] .shut,
+      .sleeper summary:is(:hover, :focus-visible) .first .shut {
+        opacity: 0;
+      }
+
+      .zz {
+        position: absolute;
+        right: 6px;
+        top: 6px;
+        font: 800 17px/1 var(--voice);
+      }
+
+      .zz span {
+        position: relative;
+        top: -9px;
+        font-size: 22px;
+      }
+
+      .sleeper[open] .zz {
+        display: none;
+      }
+
+      .sleeper .bubble {
+        right: 122px;
+        bottom: 12px;
+        width: 232px;
+        padding: 12px 18px 10px;
+        transform-origin: 105% 80%;
+        animation: pop-up 0.32s linear;
+      }
+
+      @keyframes pop-up {
+        from {
+          transform: scale(0.2) rotate(-4deg);
+          opacity: 0;
+          animation-timing-function: cubic-bezier(0.2, 0.8, 0.4, 1);
+        }
+        62% {
+          transform: scale(1.06) rotate(1deg);
+          opacity: 1;
+          animation-timing-function: ease-in-out;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+
+      /* ---- the one who hangs from a selection ---- */
+
+      .page.asker {
+        padding-bottom: 104px;
+      }
+
+      .hangs .creature {
+        right: -6px;
+        top: 1.05em;
+      }
+
+      .hangs .bubble {
+        left: 24px;
+        top: 40px;
+        width: 100px;
+        min-height: 36px;
+        padding: 6px 10px;
+        font-size: 15px;
+      }
+
+      /* ---- the keeper ---- */
+
+      .corner {
+        min-height: 292px;
+      }
+
+      .corner > .creature {
+        position: absolute;
+        left: 22px;
+        bottom: 2px;
+      }
+
+      .corner > .paws {
+        left: 18px;
+      }
+
+      .corner .bubble {
+        left: 130px;
+        bottom: 30px;
+        display: block;
+        place-items: normal;
+        width: 268px;
+        padding: 15px 20px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.25;
+        text-align: start;
+        text-wrap: initial;
+      }
+
+      .bubble .voice {
+        font-size: 16px;
+        font-weight: 700;
+        line-height: 1.16;
+      }
+
+      .bubble .keys {
+        display: flex;
+        gap: 7px;
+        margin: 10px 0 9px;
+      }
+
+      .keys span {
+        flex: 1;
+        padding: 7px 4px 6px;
+        border: 2px solid var(--ink);
+        border-radius: 12px 14px 11px 13px;
+        background-color: #ffe14d;
+        font-weight: 700;
+        line-height: 1;
+        text-align: center;
+        white-space: nowrap;
+      }
+
+      .keys span + span {
+        background-color: #fff;
+      }
+
+      .gone span {
+        color: #1c49d8;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      /* ---- what is sent, and how to turn it off ---- */
+
+      .data,
+      .off {
+        margin-top: 80px;
+        scroll-margin-top: 24px;
+      }
+
+      .data h2,
+      .off h2 {
+        font-size: 44px;
+      }
+
+      .data > p,
+      .off > p {
+        max-width: 41em;
+        margin-top: 14px;
+        font-size: 18px;
+      }
+
+      :is(.data, .off) dl + p {
+        margin-top: 26px;
+      }
+
+      dl {
+        margin-top: 28px;
+        border: 2.4px solid var(--line);
+        border-radius: 17px 19px 16px 18px;
+        font-size: 18px;
+      }
+
+      dl > div {
+        display: grid;
+        grid-template-columns: 316px 1fr;
+        column-gap: 40px;
+        padding: 20px 28px 21px;
+      }
+
+      dl > div + div {
+        border-top: 2.4px solid var(--line);
+      }
+
+      dt {
+        font-weight: 700;
+        text-wrap: balance;
+      }
+
+      dd {
+        max-width: 38em;
+      }
+
+      code {
+        font-size: 0.92em;
+      }
+
+      @media (max-width: 1019px) {
+        .idea {
+          display: block;
+        }
+
+        .idea + .idea {
+          margin-top: 48px;
+        }
+
+        .idea > div:first-child {
+          max-width: 34em;
+          padding: 0 0 20px;
+        }
+
+        .ideas .idea .page {
+          border-width: 2.4px;
+          border-radius: 17px 19px 16px 18px;
+        }
+
+        dl > div {
+          grid-template-columns: 220px 1fr;
+        }
+      }
+
+      @media (max-width: 699px) {
+        body {
+          padding: 32px 20px 64px;
+        }
+
+        .title {
+          display: block;
+        }
+
+        .crowd {
+          width: 5.5em;
+          margin-top: 120px;
+        }
+
+        .crowd .bubble {
+          bottom: 190%;
+        }
+
+        .crowd .creature {
+          width: 5em;
+        }
+
+        .crowd .stroke {
+          display: none;
+        }
+
+        .crowd::before {
+          content: "";
+          position: absolute;
+          left: 0;
+          right: 0;
+          bottom: -0.3em;
+          height: 0.17em;
+          border-radius: 0.1em;
+          background-color: var(--marker-end);
+        }
+
+        .page {
+          padding: 24px 20px;
+          font-size: 18px;
+        }
+
+        .page h3 {
+          font-size: 28px;
+        }
+
+        .outline.wide {
+          display: none;
+        }
+
+        .outline.narrow {
+          display: block;
+        }
+
+        .stands .bubble {
+          left: -106px;
+          bottom: 104px;
+          width: 176px;
+          padding: 8px 10px;
+        }
+
+        .idea:first-child .page {
+          padding-top: 74px;
+        }
+
+        .box {
+          margin-top: 92px;
+        }
+
+        .sleeper .bubble {
+          right: 114px;
+          width: 202px;
+          padding: 12px 6px 10px;
+        }
+
+        .hangs .bubble {
+          left: auto;
+          right: 84px;
+        }
+
+        .hangs .outline {
+          transform: scaleX(-1);
+        }
+
+        .corner {
+          min-height: 306px;
+        }
+
+        .corner .bubble {
+          left: 112px;
+          width: 248px;
+        }
+
+        dl > div {
+          display: block;
+          padding: 18px 20px 19px;
+        }
+
+        dd {
+          margin-top: 5px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <linearGradient id="marker">
+        <stop class="marker-start" />
+        <stop class="marker-end" offset="0.4" />
+      </linearGradient>
+    </svg>
+
+    <header>
+      <div class="title">
+        <h1>
+          <mark>Meet the<br />comments.</mark>
+        </h1>
+        <div class="crowd">
+          <svg class="stroke" viewBox="0 0 468 110" aria-hidden="true">
+            <path
+              d="M0 0C41 0 34.4 88 82 91C234 95 421.2 87 462 92Q471 100 459 107C374.4 112 187.2 105 65.6 109C32.8 110 28.7 104 0 104Z"
+            />
+          </svg>
+          <svg class="creature" viewBox="0 -54 176 58" aria-hidden="true">
+            <g transform="translate(57 0)" style="--color: #2f64ff">
+              <g class="edge">
+                <path
+                  class="skin"
+                  d="M-5-22 C-4.4-27-2.6-30.5-2.8-34.6 C-2.9-37.6-.9-39 1.6-39 C4.2-39 6-37.4 5.7-34.4 C5.3-30 3.2-27 3.2-22.6 C3.4-19.6 6.4-19 9.6-17.8 C14.2-16 16.8-13.8 16.4-10.8 C16-7.8 12-6.6 7.6-6.6 L-8.4-6.4 C-13.4-6.4-17-8-16.8-11.2 C-16.6-15.4-13-16.8-9.8-17.8 C-6.6-18.8-5.3-19.4-5-22 Z"
+                />
+                <circle r="5.7" transform="translate(-3.9 -41.6)" />
+                <circle r="5.7" transform="translate(7.1 -43.4)" />
+              </g>
+              <g class="ink">
+                <path
+                  class="skin"
+                  d="M-5-22 C-4.4-27-2.6-30.5-2.8-34.6 C-2.9-37.6-.9-39 1.6-39 C4.2-39 6-37.4 5.7-34.4 C5.3-30 3.2-27 3.2-22.6 C3.4-19.6 6.4-19 9.6-17.8 C14.2-16 16.8-13.8 16.4-10.8 C16-7.8 12-6.6 7.6-6.6 L-8.4-6.4 C-13.4-6.4-17-8-16.8-11.2 C-16.6-15.4-13-16.8-9.8-17.8 C-6.6-18.8-5.3-19.4-5-22 Z"
+                />
+                <g transform="translate(-3.9 -41.6)">
+                  <circle class="white" r="5.7" />
+                  <circle class="pupil" cx=".8" cy="1.5" r="2.1" />
+                  <circle class="rim" r="5.7" />
+                </g>
+                <g transform="translate(7.1 -43.4)">
+                  <circle class="white" r="5.7" />
+                  <circle class="pupil" cx=".3" cy="1.5" r="2.1" />
+                  <circle class="rim" r="5.7" />
+                </g>
+              </g>
+            </g>
+            <g transform="translate(91 0)" style="--color: #fb4a32">
+              <g class="edge">
+                <path
+                  class="skin"
+                  d="M-7.6-37 A5.4 5.4 0 0 1-1.6-46.6 Q-.5-45.6 0-45.1 Q.5-45.6 1.6-46.6 A5.4 5.4 0 0 1 7.6-37 L8.2-10.6 Q8.4-6.6 4.2-6.6 L-4.2-6.4 Q-8.4-6.4-8.1-10.6 Z"
+                />
+                <circle r="5.9" transform="translate(-5.3 -42.2)" />
+                <circle r="5.6" transform="translate(5.4 -42.9)" />
+              </g>
+              <g class="ink">
+                <path
+                  class="skin"
+                  d="M-7.6-37 A5.4 5.4 0 0 1-1.6-46.6 Q-.5-45.6 0-45.1 Q.5-45.6 1.6-46.6 A5.4 5.4 0 0 1 7.6-37 L8.2-10.6 Q8.4-6.6 4.2-6.6 L-4.2-6.4 Q-8.4-6.4-8.1-10.6 Z"
+                />
+                <g transform="translate(-5.3 -42.2)">
+                  <circle class="white" r="5.9" />
+                  <circle class="pupil" cx="-1.1" cy="0" r="1.6" />
+                  <circle class="rim" r="5.9" />
+                </g>
+                <g transform="translate(5.4 -42.9)">
+                  <circle class="white" r="5.6" />
+                  <circle class="pupil" cx="-1" cy="0" r="1.5" />
+                  <circle class="rim" r="5.6" />
+                </g>
+              </g>
+            </g>
+            <g transform="translate(119 5)" style="--color: #9d55f2">
+              <g class="edge">
+                <path
+                  class="skin"
+                  d="M-16-6.6 C-19.5-6.6-20.4-9-20-12 C-18.8-21.6-12-33 1-33 C13.5-33 19.4-21.6 20.2-11.6 C20.4-8.6 19-6.6 15.8-6.6 Z"
+                />
+                <path
+                  class="horn"
+                  d="M-4-30 C-3.6-34.5-1.8-39 .4-41.4 Q1.4-42.6 2-41.2 C3.4-38 4.2-34 4.4-30.6 C4.4-28.4-3.8-27.8-4-30 Z"
+                />
+              </g>
+              <g class="ink">
+                <path
+                  class="skin"
+                  d="M-16-6.6 C-19.5-6.6-20.4-9-20-12 C-18.8-21.6-12-33 1-33 C13.5-33 19.4-21.6 20.2-11.6 C20.4-8.6 19-6.6 15.8-6.6 Z"
+                />
+                <path
+                  class="horn"
+                  d="M-4-30 C-3.6-34.5-1.8-39 .4-41.4 Q1.4-42.6 2-41.2 C3.4-38 4.2-34 4.4-30.6 C4.4-28.4-3.8-27.8-4-30 Z"
+                />
+                <g transform="translate(-5 -20.4)">
+                  <circle class="white" r="5.2" />
+                  <circle class="pupil" cx=".2" cy="1.2" r="2" />
+                  <path
+                    class="lid"
+                    d="M-5.2 -.4A5.2 5.2 0 0 1 5.2 -.4Z"
+                    transform="rotate(5)"
+                  />
+                  <circle class="rim" r="5.2" />
+                </g>
+                <g transform="translate(5 -20.4)">
+                  <circle class="white" r="5.2" />
+                  <circle class="pupil" cx="-.2" cy="1.2" r="2" />
+                  <path
+                    class="lid"
+                    d="M-5.2 -.4A5.2 5.2 0 0 1 5.2 -.4Z"
+                    transform="rotate(-5)"
+                  />
+                  <circle class="rim" r="5.2" />
+                </g>
+              </g>
+            </g>
+            <g transform="translate(28 0)" style="--color: #ffb81c">
+              <g class="edge">
+                <path
+                  class="skin"
+                  d="M-3-33 Q-.6-38 6-39 Q3.8-36.8 3.6-34 Q7.6-36.6 13.4-35.6 Q10.8-34 9.8-31.6 Q20-31.4 22.2-21.4 Q19.6-22.8 17-22.6 Q23-17.4 23.4-9.4 Q21-11.6 18-12.2 Q21.4-7.4 20.6-1.4 Q17-4.6 12.8-5 Q13-2.8 11.4-1.2 Q8.6-4.2 5.2-4.8 Q3.6-1.8.4-1 Q-2-3.8-5-4.8 Q-7-1.8-10.4-1.2 Q-11.6-3.2-12.6-5.2 Q-16-2-20.8-1.4 Q-21-7.4-17.6-12 Q-20.6-11.4-23.4-8.8 Q-23.4-17.4-17-22.6 Q-19.6-22.8-22.4-20.8 Q-20.4-30.6-10.4-31.6 Q-11-34-14-35.2 Q-7.6-37-3-33 Z"
+                />
+              </g>
+              <g class="ink">
+                <path
+                  class="skin"
+                  d="M-3-33 Q-.6-38 6-39 Q3.8-36.8 3.6-34 Q7.6-36.6 13.4-35.6 Q10.8-34 9.8-31.6 Q20-31.4 22.2-21.4 Q19.6-22.8 17-22.6 Q23-17.4 23.4-9.4 Q21-11.6 18-12.2 Q21.4-7.4 20.6-1.4 Q17-4.6 12.8-5 Q13-2.8 11.4-1.2 Q8.6-4.2 5.2-4.8 Q3.6-1.8.4-1 Q-2-3.8-5-4.8 Q-7-1.8-10.4-1.2 Q-11.6-3.2-12.6-5.2 Q-16-2-20.8-1.4 Q-21-7.4-17.6-12 Q-20.6-11.4-23.4-8.8 Q-23.4-17.4-17-22.6 Q-19.6-22.8-22.4-20.8 Q-20.4-30.6-10.4-31.6 Q-11-34-14-35.2 Q-7.6-37-3-33 Z"
+                />
+                <g transform="translate(-5 -21.4)">
+                  <circle class="white" r="5.2" />
+                  <circle class="pupil" cx=".7" cy="-.2" r="2" />
+                  <circle class="rim" r="5.2" />
+                </g>
+                <g transform="translate(5 -21.4)">
+                  <circle class="white" r="5.2" />
+                  <circle class="pupil" cx=".2" cy="-.2" r="2" />
+                  <circle class="rim" r="5.2" />
+                </g>
+                <path
+                  class="mouth"
+                  d="M-4.6-12.6 L4.6-12.6 Q4-7.6 0-7.6 Q-4-7.6-4.6-12.6 Z"
+                />
+                <path
+                  class="tooth"
+                  d="M-2.2-12.4 L-2-10.4 L.2-10.4 L.3-12.4 Z"
+                />
+              </g>
+            </g>
+            <g transform="translate(79 0)" style="--color: #4fc13d">
+              <g class="edge">
+                <path
+                  class="skin"
+                  d="M-21.5-1.1 C-25.8-.9-27.4-3.2-26.4-5.8 C-25.4-8.4-21.8-7.4-19.6-9.2 C-17-11.6-14-12.6-11.2-11 C-8.8-9.6-6.6-10.2-6.6-14.6 C-7-20.8-5-23.8-1.4-23.8 C1-23.8 2.4-22.6 3.2-21.4 C4-22.6 5.4-23.8 7.8-23.8 C11.4-23.8 13.4-20.8 13-15.8 C12.8-11 14.4-10.6 16.8-11.8 C19.4-13 22-11.8 22.6-9.4 C23-7.8 27.4-7.8 27-4.2 C26.6-1 23-.8 20.4-1.2 C17.2-1.8 16.2-4.2 13-4 C9.8-3.8 8.8-1 5.2-1 C1.4-1 .4-3.6-3.2-3.6 C-6.8-3.6-7.8-1-11.6-1 C-15.2-1-18-1.4-21.5-1.1 Z"
+                />
+                <circle r="5.3" transform="translate(-1.8 -19)" />
+                <circle r="5.3" transform="translate(8.2 -19)" />
+              </g>
+              <g class="ink">
+                <path
+                  class="skin"
+                  d="M-21.5-1.1 C-25.8-.9-27.4-3.2-26.4-5.8 C-25.4-8.4-21.8-7.4-19.6-9.2 C-17-11.6-14-12.6-11.2-11 C-8.8-9.6-6.6-10.2-6.6-14.6 C-7-20.8-5-23.8-1.4-23.8 C1-23.8 2.4-22.6 3.2-21.4 C4-22.6 5.4-23.8 7.8-23.8 C11.4-23.8 13.4-20.8 13-15.8 C12.8-11 14.4-10.6 16.8-11.8 C19.4-13 22-11.8 22.6-9.4 C23-7.8 27.4-7.8 27-4.2 C26.6-1 23-.8 20.4-1.2 C17.2-1.8 16.2-4.2 13-4 C9.8-3.8 8.8-1 5.2-1 C1.4-1 .4-3.6-3.2-3.6 C-6.8-3.6-7.8-1-11.6-1 C-15.2-1-18-1.4-21.5-1.1 Z"
+                />
+                <g transform="translate(-1.8 -19)">
+                  <circle class="white" r="5.3" />
+                  <circle class="pupil" cx="2.1" cy=".9" r="2" />
+                  <circle class="rim" r="5.3" />
+                </g>
+                <g transform="translate(8.2 -19)">
+                  <circle class="white" r="5.3" />
+                  <circle class="pupil" cx="-2.1" cy=".9" r="2" />
+                  <circle class="rim" r="5.3" />
+                </g>
+              </g>
+            </g>
+            <g transform="translate(149 0)" style="--color: #2f64ff">
+              <g class="edge">
+                <path
+                  class="skin"
+                  d="M-2.5-8 L-2.5-2.6 Q-2.5-1-1-1 L4.8-1 Q6.4-1 6.3-2.8 Q6-4.9 3.9-5 L2.4-5.1 L2.4-8 Z"
+                  transform="translate(-8.6 0) scale(-1 1)"
+                />
+                <path
+                  class="skin"
+                  d="M-2.5-8 L-2.5-2.6 Q-2.5-1-1-1 L4.8-1 Q6.4-1 6.3-2.8 Q6-4.9 3.9-5 L2.4-5.1 L2.4-8 Z"
+                  transform="translate(8 0)"
+                />
+                <path
+                  class="skin"
+                  d="M-14.4-6.4 C-17-6.4-17.8-8-17.6-10.4 L-17.2-18.4 C-20.4-19.2-22.4-21.8-21.6-25 C-20.6-29.2-15.6-30.4-12.4-28.6 C-12.6-35.4-5.4-39.4 1-37.8 C5-36.8 7.4-34.6 8.4-31.6 C13.6-35.2 21.4-32.6 22.6-26 C23.4-21.4 21-17.6 17-17 L16.6-10.2 C16.4-7.6 15.4-6.6 13-6.6 Z"
+                />
+              </g>
+              <g class="ink">
+                <path
+                  class="skin"
+                  d="M-2.5-8 L-2.5-2.6 Q-2.5-1-1-1 L4.8-1 Q6.4-1 6.3-2.8 Q6-4.9 3.9-5 L2.4-5.1 L2.4-8 Z"
+                  transform="translate(-8.6 0) scale(-1 1)"
+                />
+                <path
+                  class="skin"
+                  d="M-2.5-8 L-2.5-2.6 Q-2.5-1-1-1 L4.8-1 Q6.4-1 6.3-2.8 Q6-4.9 3.9-5 L2.4-5.1 L2.4-8 Z"
+                  transform="translate(8 0)"
+                />
+                <path
+                  class="skin"
+                  d="M-14.4-6.4 C-17-6.4-17.8-8-17.6-10.4 L-17.2-18.4 C-20.4-19.2-22.4-21.8-21.6-25 C-20.6-29.2-15.6-30.4-12.4-28.6 C-12.6-35.4-5.4-39.4 1-37.8 C5-36.8 7.4-34.6 8.4-31.6 C13.6-35.2 21.4-32.6 22.6-26 C23.4-21.4 21-17.6 17-17 L16.6-10.2 C16.4-7.6 15.4-6.6 13-6.6 Z"
+                />
+                <path
+                  class="marks"
+                  d="M-6.4-33.4 L-4-30.4 M.2-34.6 L2-31.4 M14.4-28.6 L15.6-25.6"
+                />
+                <g transform="translate(-6.5 -20.1)">
+                  <circle class="white" r="5.1" />
+                  <circle class="pupil" cx=".1" cy=".2" r="2" />
+                  <circle class="rim" r="5.1" />
+                </g>
+                <g transform="translate(3 -20.9)">
+                  <circle class="white" r="5.5" />
+                  <circle class="pupil" cx="-2" cy=".3" r="2.1" />
+                  <circle class="rim" r="5.5" />
+                </g>
+              </g>
+            </g>
+          </svg>
+          <p class="bubble">
+            <svg
+              class="outline wide"
+              viewBox="0 0 196 62"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M75.5 61.2Q75.5 61.2 74 61.2Q72.6 61.1 68.1 61Q63.6 60.8 59.1 60.5Q54.6 60.3 50.2 59.9Q45.7 59.5 41.3 58.9Q36.8 58.3 32.4 57.5Q28 56.6 23.6 55.4Q19.3 54.1 15.3 52.3Q11.2 50.4 7.8 47.5Q4.4 44.6 2.9 40.5Q1.3 36.3 1.3 31.8Q1.3 27.3 2.7 23.1Q4.1 18.9 7.3 15.8Q10.4 12.6 14.4 10.6Q18.4 8.5 22.6 7.1Q26.9 5.7 31.3 4.8Q35.7 3.8 40.2 3.1Q44.6 2.4 49 1.9Q53.5 1.5 58 1.2Q62.5 .9 67 .7Q71.4 .5 75.9 .5Q80.4 .4 84.9 .3Q89.4 .3 93.9 .3Q98.4 .3 102.9 .3Q107.4 .3 111.8 .4Q116.3 .5 120.8 .6Q125.3 .7 129.8 .9Q134.3 1.2 138.8 1.5Q143.2 1.9 147.7 2.4Q152.2 2.9 156.6 3.7Q161 4.4 165.4 5.4Q169.8 6.4 174.1 7.9Q178.3 9.3 182.3 11.4Q186.2 13.4 189.4 16.5Q192.7 19.6 194.1 23.8Q195.4 28 195.4 32.5Q195.4 37 193.7 41Q192 45.1 188.5 47.9Q185 50.6 180.8 52.4Q176.7 54.2 172.3 55.4Q168 56.5 163.6 57.4Q159.2 58.2 154.8 58.8Q150.3 59.4 145.9 59.8Q141.4 60.2 136.9 60.5Q132.4 60.7 127.9 60.9Q123.4 61.1 119 61.2Q114.5 61.2 110 61.3Q105.5 61.3 102.5 61.3Q99.5 61.3 98 61.3Q96.5 61.3 96.5 61.3L93.5 61.3C88 61.3 90.6 79.7 84 98C85.2 79.7 81 61.3 75.5 61.2Z"
+              />
+            </svg>
+            <svg
+              class="outline narrow"
+              viewBox="0 0 196 62"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M54.6 60.3Q54.6 60.3 53.1 60.1Q51.6 60 47.2 59.5Q42.7 59.1 38.3 58.5Q33.8 57.8 29.4 56.8Q25 55.9 20.8 54.5Q16.5 53 12.6 50.9Q8.7 48.8 5.8 45.4Q2.9 42 2 37.6Q1.2 33.3 1.5 28.8Q1.8 24.3 3.9 20.4Q5.9 16.5 9.4 13.8Q13 11 17.1 9.2Q21.2 7.4 25.5 6.2Q29.8 5 34.2 4.2Q38.6 3.3 43 2.7Q47.5 2.1 52 1.7Q56.5 1.3 61 1Q65.5 .7 70 .6Q74.4 .5 78.9 .4Q83.4 .3 87.9 .3Q92.4 .3 96.9 .3Q101.4 .3 105.9 .3Q110.4 .4 114.8 .5Q119.3 .5 123.8 .7Q128.3 .9 132.8 1.1Q137.3 1.4 141.8 1.8Q146.2 2.2 150.6 2.8Q155.1 3.4 159.5 4.2Q163.9 5 168.3 6.2Q172.6 7.3 176.8 8.9Q181 10.5 184.8 12.8Q188.6 15.2 191.3 18.7Q194.1 22.2 194.8 26.6Q195.6 31 195.2 35.5Q194.8 39.9 192.4 43.6Q189.9 47.3 186.1 49.6Q182.3 52 178.1 53.5Q173.8 55 169.4 56Q165.1 57.1 160.7 57.9Q156.3 58.6 151.8 59.2Q147.3 59.7 142.9 60Q138.4 60.4 133.9 60.6Q129.4 60.8 124.9 61Q120.4 61.1 116 61.2Q111.5 61.3 107 61.3Q102.5 61.3 98 61.3Q93.5 61.3 89 61.3Q84.5 61.3 81.5 61.3Q78.5 61.2 77 61.2Q75.5 61.2 75.5 61.2L72.6 61.1C67.1 61 66 74 58 86C60.6 73.8 60.1 60.7 54.6 60.3Z"
+              />
+            </svg>
+            <span>Look alive, everyone. A visitor!</span>
+          </p>
+        </div>
+      </div>
+      <p class="lead">
+        People comment on web pages. Now their comments are on the page itself:
+        a small creature stands by the words someone commented on, and says what
+        they wrote.
+      </p>
+      <p class="lead">
+        For that, the extension sends a page’s address to commentarium.app by
+        itself when you open a page that people have commented on. Read
+        <a href="#data">what is sent, and when</a>, and
+        <a href="#off">how to turn it off</a>.
+      </p>
+    </header>
+
+    <main>
+      <div class="ideas">
+        <section class="idea">
+          <div>
+            <h2>They live on pages people commented on</h2>
+            <p>
+              A creature stands by the words its comment is about. A couple of
+              them speak up when you get there. The others wait until you ask.
+            </p>
+          </div>
+          <div role="group" aria-label="Example" class="page">
+            <h3>How to take a good nap</h3>
+            <p>
+              <mark class="says">A good nap takes 20 minutes.</mark
+              ><span class="spot stands">
+                <svg
+                  class="stroke"
+                  viewBox="0 0 92 38"
+                  width="92"
+                  height="38"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M0.0 3.0C20.7 3.0 20.7 25.7 46.0 26.5C64.4 28.1 81.0 25.1 89.0 27.1Q93.5 30.8 88.0 34.2C73.6 36.0 57.0 33.6 39.1 35.0C18.4 35.0 16.1 26.4 0.0 26.0Z"
+                  />
+                </svg>
+                <svg
+                  class="creature"
+                  viewBox="-15.5 -53 31 56"
+                  width="58.9"
+                  height="106.4"
+                  style="--color: #fb4a32"
+                  aria-hidden="true"
+                >
+                  <g class="edge">
+                    <path
+                      class="skin"
+                      d="M-2.5-8 L-2.5-2.6 Q-2.5-1-1-1 L4.8-1 Q6.4-1 6.3-2.8 Q6-4.9 3.9-5 L2.4-5.1 L2.4-8 Z"
+                      transform="translate(-4.2 0) scale(-1 1)"
+                    />
+                    <path
+                      class="skin"
+                      d="M-2.5-8 L-2.5-2.6 Q-2.5-1-1-1 L4.8-1 Q6.4-1 6.3-2.8 Q6-4.9 3.9-5 L2.4-5.1 L2.4-8 Z"
+                      transform="translate(4.2 0)"
+                    />
+                    <path
+                      class="skin"
+                      d="M-7.6-37 A5.4 5.4 0 0 1-1.6-46.6 Q-.5-45.6 0-45.1 Q.5-45.6 1.6-46.6 A5.4 5.4 0 0 1 7.6-37 L8.2-10.6 Q8.4-6.6 4.2-6.6 L-4.2-6.4 Q-8.4-6.4-8.1-10.6 Z"
+                    />
+                    <circle r="5.9" transform="translate(-5.3 -42.2)" />
+                    <circle r="5.6" transform="translate(5.4 -42.9)" />
+                  </g>
+                  <g class="ink">
+                    <path
+                      class="skin"
+                      d="M-2.5-8 L-2.5-2.6 Q-2.5-1-1-1 L4.8-1 Q6.4-1 6.3-2.8 Q6-4.9 3.9-5 L2.4-5.1 L2.4-8 Z"
+                      transform="translate(-4.2 0) scale(-1 1)"
+                    />
+                    <path
+                      class="skin"
+                      d="M-2.5-8 L-2.5-2.6 Q-2.5-1-1-1 L4.8-1 Q6.4-1 6.3-2.8 Q6-4.9 3.9-5 L2.4-5.1 L2.4-8 Z"
+                      transform="translate(4.2 0)"
+                    />
+                    <path
+                      class="skin"
+                      d="M-7.6-37 A5.4 5.4 0 0 1-1.6-46.6 Q-.5-45.6 0-45.1 Q.5-45.6 1.6-46.6 A5.4 5.4 0 0 1 7.6-37 L8.2-10.6 Q8.4-6.6 4.2-6.6 L-4.2-6.4 Q-8.4-6.4-8.1-10.6 Z"
+                    />
+                    <g transform="translate(-5.3 -42.2)">
+                      <circle class="white" r="5.9" />
+                      <circle class="pupil" cx="-.7" cy=".7" r="1.6" />
+                      <circle class="rim" r="5.9" />
+                    </g>
+                    <g transform="translate(5.4 -42.9)">
+                      <circle class="white" r="5.6" />
+                      <circle class="pupil" cx="-.7" cy=".7" r="1.5" />
+                      <circle class="rim" r="5.6" />
+                    </g>
+                    <path
+                      class="mouth"
+                      d="M-2.2-29.6 A2.5 3.2 0 1 0 2.8-29.6 A2.5 3.2 0 1 0-2.2-29.6 Z"
+                    />
+                  </g>
+                </svg>
+                <span class="bubble">
+                  <svg
+                    class="outline wide"
+                    viewBox="0 0 190 62"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M1.9 30.3Q1.9 30.3 1.9 28.8Q2 27.3 3.1 23Q4.2 18.6 7.3 15.4Q10.3 12.1 14.3 10.1Q18.3 8 22.6 6.7Q26.9 5.3 31.3 4.4Q35.8 3.5 40.3 2.9Q44.7 2.3 49.2 1.8Q53.6 1.4 58.1 1.1Q62.6 .9 67.1 .8Q71.6 .6 76.2 .6Q80.7 .5 85.2 .5Q89.7 .4 94.2 .4Q98.7 .4 103.2 .5Q107.7 .5 112.2 .6Q116.7 .6 121.2 .8Q125.7 .9 130.2 1.2Q134.7 1.5 139.2 1.9Q143.7 2.3 148.1 2.8Q152.6 3.4 157 4.3Q161.4 5.1 165.8 6.3Q170.1 7.5 174.3 9.3Q178.4 11.1 181.9 13.9Q185.3 16.8 187 20.9Q188.7 25 188.7 29.5Q188.7 34 187.4 38.3Q186.1 42.5 182.9 45.7Q179.8 48.9 175.8 51Q171.8 53.1 167.6 54.5Q163.3 56 158.9 57Q154.5 58.1 150.1 58.8Q145.6 59.5 141.1 60Q136.7 60.5 132.2 60.9Q127.7 61.2 123.2 61.4Q118.7 61.6 114.2 61.7Q109.7 61.8 105.2 61.8Q100.7 61.9 96.2 61.9Q91.7 61.9 87.2 61.9Q82.7 61.9 78.2 61.8Q73.7 61.8 69.2 61.6Q64.7 61.5 60.2 61.3Q55.7 61 51.2 60.6Q46.7 60.2 42.3 59.5Q37.8 58.9 33.4 58Q29 57.1 24.7 55.8Q20.4 54.5 16.4 52.5Q12.3 50.5 11.1 49.6Q9.8 48.8 9.8 48.8L7.6 46.8C3.4 43.1 -3.5 44 -13 41C-5.1 39 1.9 35.8 1.9 30.3Z"
+                    />
+                  </svg>
+                  <svg
+                    class="outline narrow"
+                    viewBox="0 0 176 62"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M117.7 61Q117.7 61 116.2 61Q114.7 61.1 110.2 61.3Q105.7 61.4 101.2 61.4Q96.7 61.4 92.2 61.4Q87.7 61.4 83.2 61.4Q78.7 61.4 74.2 61.3Q69.7 61.3 65.2 61.1Q60.7 60.9 56.2 60.6Q51.7 60.4 47.2 60Q42.7 59.5 38.3 58.9Q33.8 58.2 29.4 57.3Q25 56.3 20.7 54.9Q16.4 53.5 12.4 51.5Q8.4 49.4 5.3 46.1Q2.3 42.9 1.2 38.5Q.1 34.2 .3 29.7Q.5 25.2 2.4 21.2Q4.2 17.2 7.7 14.3Q11.2 11.5 15.3 9.7Q19.4 7.8 23.7 6.5Q28 5.2 32.5 4.3Q36.9 3.5 41.3 2.9Q45.8 2.2 50.3 1.8Q54.8 1.4 59.3 1.1Q63.8 .9 68.3 .8Q72.8 .6 77.3 .6Q81.8 .5 86.3 .5Q90.8 .4 95.3 .4Q99.8 .4 104.3 .5Q108.8 .5 113.3 .7Q117.8 .8 122.3 1.1Q126.8 1.4 131.3 1.8Q135.8 2.3 140.3 3Q144.7 3.8 149.1 4.9Q153.4 6 157.6 7.7Q161.8 9.3 165.4 11.9Q169.1 14.4 171.4 18.3Q173.7 22.1 174.2 26.6Q174.7 31 174.2 35.5Q173.7 39.9 171.4 43.7Q169.1 47.5 165.4 50Q161.7 52.6 157.5 54.3Q153.3 55.9 148.9 57Q144.6 58.1 143.1 58.4Q141.6 58.6 140.1 58.9Q138.7 59.1 138.7 59.1L135.7 59.5C130.2 60.3 130.7 72.7 134 84C125.3 73.1 123.2 60.8 117.7 61Z"
+                    />
+                  </svg>
+                  <span>Twenty minutes? See you tomorrow.</span>
+                </span>
+              </span>
+              <br />
+              Any longer, and you wake up with the couch printed on your face
+              and no idea what year it is.
+            </p>
+          </div>
+        </section>
+
+        <section class="idea">
+          <div>
+            <h2>Click one to wake it</h2>
+            <p>
+              Most of them are asleep. Click, and you hear what someone wrote.
+              Click again, and it dozes off. Go ahead, this one works.
+            </p>
+            <p>
+              Whoever looks over the edge of a box or a picture has a comment
+              about the whole page.
+            </p>
+          </div>
+          <div role="group" aria-label="Example" class="page">
+            <div class="box">
+              <b>You need</b> a couch, a blanket, and no plans.
+              <details class="sleeper">
+                <summary aria-label="Comment about this page">
+                  <svg
+                    class="creature"
+                    viewBox="-24 -46 48 34.8"
+                    width="100.8"
+                    height="73.1"
+                    style="--color: #4fc13d"
+                    aria-hidden="true"
+                  >
+                    <g class="edge">
+                      <g class="body">
+                        <path
+                          class="skin"
+                          d="M-16-6.6 C-19.5-6.6-20.4-9-20-12 C-18.8-21.6-12-33 1-33 C13.5-33 19.4-21.6 20.2-11.6 C20.4-8.6 19-6.6 15.8-6.6 Z"
+                        />
+                        <path
+                          class="horn"
+                          d="M-4-30 C-3.6-34.5-1.8-39 .4-41.4 Q1.4-42.6 2-41.2 C3.4-38 4.2-34 4.4-30.6 C4.4-28.4-3.8-27.8-4-30 Z"
+                        />
+                      </g>
+                    </g>
+                    <g class="ink">
+                      <g class="body">
+                        <path
+                          class="skin"
+                          d="M-16-6.6 C-19.5-6.6-20.4-9-20-12 C-18.8-21.6-12-33 1-33 C13.5-33 19.4-21.6 20.2-11.6 C20.4-8.6 19-6.6 15.8-6.6 Z"
+                        />
+                        <path
+                          class="horn"
+                          d="M-4-30 C-3.6-34.5-1.8-39 .4-41.4 Q1.4-42.6 2-41.2 C3.4-38 4.2-34 4.4-30.6 C4.4-28.4-3.8-27.8-4-30 Z"
+                        />
+                        <g class="first" transform="translate(-5 -20.4)">
+                          <g class="open">
+                            <circle class="white" r="5.2" />
+                            <circle class="pupil" cx="-1" cy=".7" r="2" />
+                            <path
+                              class="lid"
+                              d="M-5.2 -.4A5.2 5.2 0 0 1 5.2 -.4Z"
+                              transform="rotate(5)"
+                            />
+                            <circle class="rim" r="5.2" />
+                          </g>
+                          <path
+                            class="rim shut"
+                            d="M-4 -.8C-3.1 3.2 1.5 3.2 2.4 -.8"
+                          />
+                        </g>
+                        <g transform="translate(5 -20.4)">
+                          <g class="open">
+                            <circle class="white" r="5.2" />
+                            <circle class="pupil" cx="-1.5" cy=".7" r="2" />
+                            <path
+                              class="lid"
+                              d="M-5.2 -.4A5.2 5.2 0 0 1 5.2 -.4Z"
+                              transform="rotate(-5)"
+                            />
+                            <circle class="rim" r="5.2" />
+                          </g>
+                          <path
+                            class="rim shut"
+                            d="M-2.4 -.8C-1.5 3.2 3.1 3.2 4 -.8"
+                          />
+                        </g>
+                      </g>
+                    </g>
+                  </svg>
+                  <svg
+                    class="creature paws"
+                    viewBox="-26 -8 52 16"
+                    width="109.2"
+                    height="33.6"
+                    style="--color: #4fc13d"
+                    aria-hidden="true"
+                  >
+                    <g class="edge">
+                      <path
+                        class="skin"
+                        d="M-4.2 2.4 Q-4.4-3.6 0-3.8 Q4.4-3.6 4.2 2.4 Q4 4.4 2.6 4.4 Q1.4 4.4 1.2 3 Q.9 4.8-.6 4.8 Q-1.8 4.8-1.8 3 Q-2 4.4-3 4.2 Q-4.1 3.9-4.2 2.4 Z"
+                        transform="translate(-18.5 0)"
+                      />
+                      <path
+                        class="skin"
+                        d="M-4.2 2.4 Q-4.4-3.6 0-3.8 Q4.4-3.6 4.2 2.4 Q4 4.4 2.6 4.4 Q1.4 4.4 1.2 3 Q.9 4.8-.6 4.8 Q-1.8 4.8-1.8 3 Q-2 4.4-3 4.2 Q-4.1 3.9-4.2 2.4 Z"
+                        transform="translate(18.5 0)"
+                      />
+                    </g>
+                    <g class="ink">
+                      <path
+                        class="skin"
+                        d="M-4.2 2.4 Q-4.4-3.6 0-3.8 Q4.4-3.6 4.2 2.4 Q4 4.4 2.6 4.4 Q1.4 4.4 1.2 3 Q.9 4.8-.6 4.8 Q-1.8 4.8-1.8 3 Q-2 4.4-3 4.2 Q-4.1 3.9-4.2 2.4 Z"
+                        transform="translate(-18.5 0)"
+                      />
+                      <path
+                        class="skin"
+                        d="M-4.2 2.4 Q-4.4-3.6 0-3.8 Q4.4-3.6 4.2 2.4 Q4 4.4 2.6 4.4 Q1.4 4.4 1.2 3 Q.9 4.8-.6 4.8 Q-1.8 4.8-1.8 3 Q-2 4.4-3 4.2 Q-4.1 3.9-4.2 2.4 Z"
+                        transform="translate(18.5 0)"
+                      />
+                    </g>
+                  </svg>
+                  <span class="zz" aria-hidden="true">z<span>z</span></span>
+                </summary>
+                <div class="bubble">
+                  <svg
+                    class="outline"
+                    viewBox="0 0 232 78"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M222 60.6Q222 60.6 220.8 61.5Q219.7 62.4 215.8 64.6Q211.8 66.8 207.6 68.3Q203.4 69.9 199.1 71Q194.7 72.1 190.3 72.9Q185.9 73.8 181.4 74.4Q177 75 172.6 75.5Q168.1 75.9 163.6 76.2Q159.1 76.5 154.6 76.7Q150.1 76.9 145.6 77.1Q141.2 77.2 136.7 77.3Q132.2 77.3 127.7 77.3Q123.2 77.3 118.7 77.3Q114.2 77.3 109.7 77.3Q105.2 77.3 100.8 77.3Q96.3 77.2 91.8 77.1Q87.3 77 82.8 76.8Q78.3 76.7 73.8 76.5Q69.3 76.2 64.8 75.8Q60.4 75.4 56 74.9Q51.5 74.4 47 73.8Q42.6 73.1 38.2 72.2Q33.8 71.3 29.4 70.1Q25.1 68.9 21 67.3Q16.8 65.6 12.9 63.3Q9.1 60.9 6.2 57.5Q3.2 54.2 2 50Q.7 45.7 .7 41.2Q.7 36.7 1.5 32.3Q2.4 27.9 4.8 24.2Q7.3 20.5 10.9 17.8Q14.5 15.1 18.5 13.1Q22.5 11.1 26.8 9.6Q31 8.2 35.4 7.1Q39.7 6 44.1 5.2Q48.5 4.3 53 3.6Q57.4 3 61.9 2.5Q66.4 2.1 70.8 1.8Q75.3 1.4 79.8 1.1Q84.3 .9 88.8 .8Q93.2 .6 97.7 .5Q102.2 .4 106.7 .3Q111.2 .3 115.7 .3Q120.2 .3 124.7 .3Q129.2 .3 133.7 .3Q138.2 .4 142.6 .5Q147.1 .6 151.6 .8Q156.1 .9 160.6 1.1Q165.1 1.4 169.6 1.8Q174 2.2 178.4 2.8Q182.9 3.3 187.4 4.1Q191.8 4.9 196.2 6Q200.5 7 204.8 8.4Q209 9.9 213 11.9Q217 13.9 220.5 16.7Q224 19.5 226.3 23.4Q228.6 27.2 229.3 31.6Q230.1 36 230.1 37.5Q230.1 39 230.1 40.5Q230.1 42 230.1 42L229.9 45C229.6 50.5 239.1 55.5 250 58C236.7 60.1 226.4 57.2 222 60.6Z"
+                    />
+                  </svg>
+                  <span>
+                    Tried this at work. I have a lot of time for naps now.
+                    <small>about this page</small>
+                  </span>
+                </div>
+              </details>
+            </div>
+          </div>
+        </section>
+
+        <section class="idea">
+          <div>
+            <h2>Select a sentence to comment on it</h2>
+            <p>
+              Someone without a color shows up at the end of it. Click
+              “Comment”, write, and post. From then on your own creature stands
+              there, for everyone who has Commentarium.
+            </p>
+          </div>
+          <div role="group" aria-label="Example" class="page asker">
+            <p>
+              Coffee right before a nap sounds wrong.<br />
+              <span class="selected">It kicks in just as you wake up.</span
+              ><span class="spot hangs">
+                <svg
+                  class="creature"
+                  viewBox="-22.5 -55 45 58"
+                  width="67.5"
+                  height="87"
+                  style="--color: #fff"
+                  aria-hidden="true"
+                >
+                  <g class="edge">
+                    <path
+                      class="arm"
+                      d="M-14.8 -22C-19.8 -27 -13 -35 -10 -48"
+                    />
+                    <path class="arm" d="M16.6 -24C21.6 -29 13 -35 10 -48" />
+                    <path
+                      class="skin"
+                      d="M-2.5-8 L-2.5-2.6 Q-2.5-1-1-1 L4.8-1 Q6.4-1 6.3-2.8 Q6-4.9 3.9-5 L2.4-5.1 L2.4-8 Z"
+                      transform="translate(-6.4 0) scale(-1 1)"
+                    />
+                    <path
+                      class="skin"
+                      d="M-2.5-8 L-2.5-2.6 Q-2.5-1-1-1 L4.8-1 Q6.4-1 6.3-2.8 Q6-4.9 3.9-5 L2.4-5.1 L2.4-8 Z"
+                      transform="translate(7 0)"
+                    />
+                    <path
+                      class="skin"
+                      d="M-9-6.6 C-15-6.6-18.4-10-18.2-15.4 C-18-22.6-10-41 4.5-41 C14-41 18.2-28.8 18.2-19.6 C18.2-10 13-6.8 7-6.6 Z"
+                    />
+                    <path
+                      class="skin"
+                      d="M-3.4 1.6 Q-3.6-3.2 0-3.4 Q3.6-3.2 3.4 1.6 Q3 3.6 0 3.6 Q-3 3.6-3.4 1.6 Z"
+                      transform="translate(-10 -49)"
+                    />
+                    <path
+                      class="skin"
+                      d="M-3.4 1.6 Q-3.6-3.2 0-3.4 Q3.6-3.2 3.4 1.6 Q3 3.6 0 3.6 Q-3 3.6-3.4 1.6 Z"
+                      transform="translate(10 -49)"
+                    />
+                  </g>
+                  <g class="ink">
+                    <path
+                      class="arm"
+                      d="M-14.8 -22C-19.8 -27 -13 -35 -10 -48"
+                    />
+                    <path
+                      class="arm sleeve"
+                      d="M-14.8 -22C-19.8 -27 -13 -35 -10 -48"
+                    />
+                    <path class="arm" d="M16.6 -24C21.6 -29 13 -35 10 -48" />
+                    <path
+                      class="arm sleeve"
+                      d="M16.6 -24C21.6 -29 13 -35 10 -48"
+                    />
+                    <path
+                      class="skin"
+                      d="M-2.5-8 L-2.5-2.6 Q-2.5-1-1-1 L4.8-1 Q6.4-1 6.3-2.8 Q6-4.9 3.9-5 L2.4-5.1 L2.4-8 Z"
+                      transform="translate(-6.4 0) scale(-1 1)"
+                    />
+                    <path
+                      class="skin"
+                      d="M-2.5-8 L-2.5-2.6 Q-2.5-1-1-1 L4.8-1 Q6.4-1 6.3-2.8 Q6-4.9 3.9-5 L2.4-5.1 L2.4-8 Z"
+                      transform="translate(7 0)"
+                    />
+                    <path
+                      class="skin"
+                      d="M-9-6.6 C-15-6.6-18.4-10-18.2-15.4 C-18-22.6-10-41 4.5-41 C14-41 18.2-28.8 18.2-19.6 C18.2-10 13-6.8 7-6.6 Z"
+                    />
+                    <g transform="translate(-3.2 -25)">
+                      <circle class="white" r="7.6" />
+                      <circle class="pupil" cx="1.1" cy=".2" r="2.6" />
+                      <circle class="rim" r="7.6" />
+                    </g>
+                    <g transform="translate(10 -22.2)">
+                      <circle class="white" r="4.4" />
+                      <circle class="pupil" cx="1.1" cy=".4" r="1.8" />
+                      <circle class="rim" r="4.4" />
+                    </g>
+                    <path
+                      class="skin"
+                      d="M-3.4 1.6 Q-3.6-3.2 0-3.4 Q3.6-3.2 3.4 1.6 Q3 3.6 0 3.6 Q-3 3.6-3.4 1.6 Z"
+                      transform="translate(-10 -49)"
+                    />
+                    <path
+                      class="skin"
+                      d="M-3.4 1.6 Q-3.6-3.2 0-3.4 Q3.6-3.2 3.4 1.6 Q3 3.6 0 3.6 Q-3 3.6-3.4 1.6 Z"
+                      transform="translate(10 -49)"
+                    />
+                  </g>
+                </svg>
+                <span class="bubble">
+                  <svg
+                    class="outline"
+                    viewBox="0 0 100 36"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M.9 11.9Q.9 11.9 1.7 10.6Q2.5 9.3 6.3 7Q10 4.6 14.3 3.4Q18.6 2.3 23.1 1.7Q27.5 1.1 31.9 .8Q36.4 .5 40.9 .5Q45.4 .4 49.9 .3Q54.4 .3 58.8 .4Q63.3 .5 67.8 .8Q72.3 1 76.8 1.6Q81.2 2.1 85.5 3.3Q89.8 4.5 93.4 7Q97.1 9.5 98.2 13.8Q99.3 18 98.2 22.3Q97 26.5 93.3 29.1Q89.7 31.6 85.4 32.8Q81.1 34 76.7 34.6Q72.3 35.2 67.8 35.5Q63.3 35.7 58.8 35.8Q54.3 35.8 49.8 35.8Q45.4 35.8 40.9 35.6Q36.4 35.5 31.9 35.2Q27.5 34.9 23.1 34.3Q18.6 33.6 14.3 32.4Q10 31.1 8.7 30.5Q7.3 29.8 7.3 29.8L4.8 28.2C1.5 26.1 -4 24.2 -11 21C-5.1 19.3 -1.2 15.2 .9 11.9Z"
+                    />
+                  </svg>
+                  <span>Comment</span>
+                </span>
+              </span>
+            </p>
+          </div>
+        </section>
+
+        <section class="idea">
+          <div>
+            <h2>The pink one keeps order</h2>
+            <p>
+              It sits in the bottom left corner of the window. “Quiet, please”
+              sends everyone to sleep, on this page and the next ones. “Wake
+              everyone” gets them all up again.
+            </p>
+            <p>
+              And if you would rather not have them around, it hides them, on
+              one site or everywhere.
+            </p>
+          </div>
+          <div role="group" aria-label="Example" class="page corner">
+            <p>
+              Set an alarm. Then set a second one, for the person who turned off
+              the first.
+            </p>
+            <svg
+              class="creature"
+              viewBox="-23.5 -47 47 21.4"
+              width="89.3"
+              height="40.7"
+              style="--color: #ff4c9f"
+              aria-hidden="true"
+            >
+              <g class="edge">
+                <path
+                  class="skin"
+                  d="M-7.4-26.4 C-10.6-27.8-12.8-30.4-12.2-34 C-11.2-40.6-5-43 2-43 C9.6-43 16-39.6 16.2-33.2 C16.2-30 14-27.8 11.4-26.2 C16.8-24.4 19.6-21 19.4-16.2 C19.2-9.6 13-6.6 6-6.6 L-6-6.4 C-13-6.4-19.4-9.4-19.4-16.4 C-19.4-21.6-14.6-25.2-7.4-26.4 Z"
+                />
+              </g>
+              <g class="ink">
+                <path
+                  class="skin"
+                  d="M-7.4-26.4 C-10.6-27.8-12.8-30.4-12.2-34 C-11.2-40.6-5-43 2-43 C9.6-43 16-39.6 16.2-33.2 C16.2-30 14-27.8 11.4-26.2 C16.8-24.4 19.6-21 19.4-16.2 C19.2-9.6 13-6.6 6-6.6 L-6-6.4 C-13-6.4-19.4-9.4-19.4-16.4 C-19.4-21.6-14.6-25.2-7.4-26.4 Z"
+                />
+                <g transform="translate(-2.7 -34.4)">
+                  <circle class="white" r="4.8" />
+                  <circle class="pupil" cx=".7" cy="-.4" r="1.9" />
+                  <circle class="rim" r="4.8" />
+                </g>
+                <g transform="translate(6.7 -34.4)">
+                  <circle class="white" r="4.8" />
+                  <circle class="pupil" cx="3.2" cy="-1.7" r="1.9" />
+                  <circle class="rim" r="4.8" />
+                </g>
+                <g transform="translate(-5.7 -16.8)">
+                  <circle class="white" r="4.8" />
+                  <circle class="pupil" cx="1.4" cy="-1.7" r="1.9" />
+                  <circle class="rim" r="4.8" />
+                </g>
+                <g transform="translate(3.7 -16.8)">
+                  <circle class="white" r="4.8" />
+                  <circle class="pupil" cx="1.4" cy="-1.7" r="1.9" />
+                  <circle class="rim" r="4.8" />
+                </g>
+              </g>
+            </svg>
+            <svg
+              class="creature paws"
+              viewBox="-25.5 -8 51 8"
+              width="96.9"
+              height="15.2"
+              style="--color: #ff4c9f"
+              aria-hidden="true"
+            >
+              <g class="edge">
+                <path
+                  class="skin"
+                  d="M-4.2 2.4 Q-4.4-3.6 0-3.8 Q4.4-3.6 4.2 2.4 Q4 4.4 2.6 4.4 Q1.4 4.4 1.2 3 Q.9 4.8-.6 4.8 Q-1.8 4.8-1.8 3 Q-2 4.4-3 4.2 Q-4.1 3.9-4.2 2.4 Z"
+                  transform="translate(-18 0)"
+                />
+                <path
+                  class="skin"
+                  d="M-4.2 2.4 Q-4.4-3.6 0-3.8 Q4.4-3.6 4.2 2.4 Q4 4.4 2.6 4.4 Q1.4 4.4 1.2 3 Q.9 4.8-.6 4.8 Q-1.8 4.8-1.8 3 Q-2 4.4-3 4.2 Q-4.1 3.9-4.2 2.4 Z"
+                  transform="translate(18 0)"
+                />
+              </g>
+              <g class="ink">
+                <path
+                  class="skin"
+                  d="M-4.2 2.4 Q-4.4-3.6 0-3.8 Q4.4-3.6 4.2 2.4 Q4 4.4 2.6 4.4 Q1.4 4.4 1.2 3 Q.9 4.8-.6 4.8 Q-1.8 4.8-1.8 3 Q-2 4.4-3 4.2 Q-4.1 3.9-4.2 2.4 Z"
+                  transform="translate(-18 0)"
+                />
+                <path
+                  class="skin"
+                  d="M-4.2 2.4 Q-4.4-3.6 0-3.8 Q4.4-3.6 4.2 2.4 Q4 4.4 2.6 4.4 Q1.4 4.4 1.2 3 Q.9 4.8-.6 4.8 Q-1.8 4.8-1.8 3 Q-2 4.4-3 4.2 Q-4.1 3.9-4.2 2.4 Z"
+                  transform="translate(18 0)"
+                />
+              </g>
+            </svg>
+            <div class="bubble">
+              <svg
+                class="outline"
+                viewBox="0 0 268 156"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M1.2 130.5Q1.2 130.5 1.1 129Q1 127.5 .9 123Q.8 118.5 .8 114Q.8 109.5 .8 105Q.8 100.5 .8 96Q.8 91.5 .8 87Q.8 82.5 .8 78Q.8 73.5 .8 69Q.8 64.5 .8 60Q.8 55.5 .8 51Q.8 46.5 .8 42Q.8 37.5 1 33Q1.1 28.5 1.7 24.1Q2.2 19.6 3.9 15.5Q5.6 11.3 9 8.4Q12.4 5.6 16.7 4.2Q21 2.7 25.4 2Q29.9 1.4 34.4 1.1Q38.9 .8 43.4 .7Q47.9 .5 52.4 .5Q56.9 .4 61.4 .4Q65.9 .4 70.4 .4Q74.9 .4 79.4 .4Q83.9 .4 88.4 .4Q92.9 .4 97.4 .4Q101.9 .4 106.4 .4Q110.9 .4 115.4 .4Q119.9 .4 124.4 .4Q128.9 .4 133.4 .4Q137.9 .4 142.4 .4Q146.9 .4 151.4 .4Q155.9 .4 160.4 .4Q164.9 .4 169.4 .4Q173.9 .4 178.4 .4Q182.9 .4 187.4 .4Q191.9 .4 196.4 .4Q200.9 .4 205.4 .5Q209.9 .5 214.4 .6Q218.9 .6 223.4 .8Q227.9 .9 232.4 1.2Q236.9 1.5 241.4 2.1Q245.8 2.7 250.2 4Q254.5 5.2 258.2 7.7Q261.9 10.2 264 14.2Q266.1 18.1 266.8 22.6Q267.5 27 267.6 31.5Q267.8 36 267.9 40.5Q267.9 45 267.9 49.5Q267.9 54 267.9 58.5Q267.9 63 267.9 67.5Q267.9 72 267.9 76.5Q267.9 81 267.9 85.5Q267.9 90 267.9 94.5Q267.9 99 267.9 103.5Q267.9 108 267.9 112.5Q267.8 117 267.7 121.5Q267.6 126 267.1 130.5Q266.5 135 264.9 139.2Q263.3 143.3 260 146.3Q256.7 149.3 252.5 150.9Q248.3 152.5 243.9 153.3Q239.5 154 235 154.4Q230.5 154.8 226 155Q221.5 155.2 217 155.3Q212.5 155.4 208 155.4Q203.5 155.5 199 155.6Q194.5 155.6 190 155.6Q185.5 155.6 181 155.6Q176.5 155.6 172 155.6Q167.5 155.6 163 155.6Q158.5 155.6 154 155.6Q149.5 155.6 145 155.6Q140.5 155.6 136 155.6Q131.5 155.6 127 155.6Q122.5 155.6 118 155.6Q113.5 155.6 109 155.6Q104.5 155.6 100 155.6Q95.5 155.6 91 155.6Q86.4 155.6 81.9 155.6Q77.4 155.6 72.9 155.6Q68.4 155.6 63.9 155.6Q59.4 155.6 54.9 155.6Q50.4 155.6 45.9 155.5Q41.4 155.4 36.9 155.2Q32.4 154.9 27.9 154.4Q23.5 153.9 19.1 152.9Q14.8 151.8 13.4 151.2Q12 150.6 10.7 149.8Q9.4 149.1 9.4 149.1L7.1 147.1C2.9 143.6 -9.1 150.9 -26 152C-10.8 145.9 1.6 136 1.2 130.5Z"
+                />
+              </svg>
+              <p class="voice">Strangers left 2 comments on this page.</p>
+              <p class="keys">
+                <span>Wake everyone</span> <span>Quiet, please</span>
+              </p>
+              <p class="gone">
+                Want us gone?<br /><span>On this site</span> ·
+                <span>Everywhere</span>
+              </p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="data" id="data">
+        <h2>What is sent, and when</h2>
+        <p>
+          New in version 0.4.0: the address of a page can be sent without you
+          opening the panel. This is everything the extension sends about the
+          pages you visit.
+        </p>
+        <dl>
+          <div>
+            <dt>While you browse</dt>
+            <dd>
+              A few times a day, the extension downloads a list. It holds
+              scrambled IDs of pages that have received comments. Asking for the
+              list tells us nothing about the pages you visit.
+            </dd>
+          </div>
+          <div>
+            <dt>You open a page</dt>
+            <dd>
+              The extension checks it against the list, on your device. If the
+              page is not on the list, nothing is sent.
+            </dd>
+          </div>
+          <div>
+            <dt>You open a page that is on the list</dt>
+            <dd>
+              <p>
+                <mark
+                  >The page’s address is sent to commentarium.app by
+                  itself</mark
+                >, without you opening the panel, once each time you open the
+                page. That is how its comments get onto it.
+              </p>
+              <p>
+                A page stays on the list even if its comments were later deleted
+                or hidden.
+              </p>
+            </dd>
+          </div>
+          <div>
+            <dt>
+              You open the panel, or move to another page while it is open
+            </dt>
+            <dd>
+              The address of that page is sent, whether it is on the list or
+              not. Earlier versions did the same.
+            </dd>
+          </div>
+          <div>
+            <dt>You select text</dt>
+            <dd>
+              Nothing is sent until you click “Comment”. That opens the panel,
+              which sends the page’s address as above. The text itself is only
+              sent if you post it.
+            </dd>
+          </div>
+          <div>
+            <dt>You post a comment</dt>
+            <dd>
+              <p>
+                Your comment is public. If it quotes the page, the quote is
+                public too, and so are up to 32 characters of visible text
+                before and after it. You see all of this before you post, and
+                you can leave out the nearby text or remove the quote. We also
+                store where the quote is on the page.
+              </p>
+              <p>
+                After you post, the page’s address is sent once more, so that
+                your creature can show up right away.
+              </p>
+            </dd>
+          </div>
+        </dl>
+        <p>
+          An address contains only the site, the path, and the <code>q</code>,
+          <code>v</code>, <code>id</code> and <code>search</code> parameters,
+          which help identify the page. Other parameters, anything after
+          <code>#</code>, and login details in the address are removed first.
+          What the extension sends by itself goes out without cookies and
+          without your account.
+        </p>
+        <p>
+          We store the addresses of pages that receive a comment or rating. We
+          do not use page addresses to build a profile of your browsing. The
+          <a href="https://commentarium.app/privacy-policy">privacy policy</a>
+          also covers the rest, such as signing in and reporting a comment.
+        </p>
+      </section>
+
+      <section class="off" id="off">
+        <h2>Turning it off</h2>
+        <p>
+          You can turn on-page comments off for one site or everywhere, in two
+          places.
+        </p>
+        <dl>
+          <div>
+            <dt>At the pink creature</dt>
+            <dd>
+              Click it. Under “Want us gone?”, choose “On this site” or
+              “Everywhere”.
+            </dd>
+          </div>
+          <div>
+            <dt>In the panel</dt>
+            <dd>
+              Open the panel on any web page, with the Commentarium button in
+              the browser’s toolbar. It may be behind the puzzle piece there.
+              The three dots at the top left of the panel open two switches:
+              “On-page comments on this site” and “On-page comments everywhere”.
+              This is also where you turn them back on.
+            </dd>
+          </div>
+        </dl>
+        <p>
+          Where on-page comments are off, there are no creatures, not even for
+          text you select. No page is checked, and no address is sent by itself.
+          When they are off everywhere, the list is not downloaded either. The
+          panel still works, and sends the address of the page you open it on.
+        </p>
+        <p>
+          “Quiet, please” does not turn anything off. The creatures sleep, but
+          pages are still checked, and the addresses of those on the list are
+          still sent.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

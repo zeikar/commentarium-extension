@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import font from "./voice.woff2?inline";
+import font from "../../../../../public/voice.woff2?inline";
 
 /**
- * Loads the font of the bubbles: Grandstander, cut down to Latin letters. Its
- * license is public/voice-font-license.txt, so that it ships with the font.
+ * Loads the font of the bubbles: Grandstander, cut down to Latin letters. It
+ * is in public/ with its license, for the welcome page needs it as a file.
  *
  * Bytes from the bundle and not an address, which would be a request, and one
  * that the page's CSP may forbid. Even fetching a data: URL falls under it.
