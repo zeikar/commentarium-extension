@@ -15,6 +15,7 @@ const DEFAULTS: BubbleSettings = {
   offEverywhere: false,
   offSites: [],
   quiet: false,
+  introduced: false,
 };
 
 // Straight to the storage, as another tab's write looks from here.
@@ -161,7 +162,7 @@ describe("writing", () => {
     await act(() => setOnSite(HERE, false));
     await act(() => setQuiet(true));
     expect(result.current).toEqual({
-      offEverywhere: false,
+      ...DEFAULTS,
       offSites: [HERE],
       quiet: true,
     });

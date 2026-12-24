@@ -87,6 +87,7 @@ $voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold", system-ui,
 @import "./creature.scss";
 @import "./creatureMoods.scss";
 @import "./bubble.scss";
+@import "./keeper.scss";
 
 .bubble.settled,
 .settled :is(.clip, .pop, .stroke) {

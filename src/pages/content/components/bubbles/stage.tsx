@@ -1,21 +1,26 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { CommentAnchor } from "@pages/background/bubbles/api";
+import type { Slot } from "./crew";
 import CrowdView from "./crowd";
 import { COLORS, type ColorName, creatureFor } from "./creatureShapes";
 import { Director } from "./director";
 import { followPointer } from "./gaze";
 import type { Crowd } from "./groups";
 import { setHighlight } from "./highlights";
+import Keeper from "./keeper";
 import { shadowRoot } from "./shadowHost";
 import type { Spot } from "./spots";
 import { loadVoice } from "./voice";
 
 export interface StageProps {
   crowds: Crowd[]; // a new list after every pass over the page
+  commentCount: number; // also those that have no creature
   openCount: number; // crowds that begin to speak without being asked
   quiet: boolean;
+  introduced: boolean;
   onOpenPanel: (anchor?: CommentAnchor) => void;
+  onFarewell: (farewell: ReactNode) => void; // what to show without this
 }
 
 /**
@@ -25,18 +30,23 @@ export interface StageProps {
  */
 export default function Stage({
   crowds,
+  commentCount,
   openCount,
   quiet,
+  introduced,
   onOpenPanel,
+  onFarewell,
 }: StageProps) {
-  const [spots, setSpots] = useState<Spot[]>([]);
+  const [{ spots, keeper }, setDrawn] = useState<Drawn>({ spots: [] });
   const director = useRef<Director>();
   const hasVoice = useVoice();
 
   useEffect(() => {
     // Its bubbles are measured in this font.
     if (!hasVoice) return;
-    director.current = new Director(shadowRoot, setSpots);
+    director.current = new Director(shadowRoot, (spots, keeper) =>
+      setDrawn({ spots, keeper })
+    );
     return () => {
       director.current?.dispose();
       director.current = undefined;
@@ -67,8 +77,23 @@ export default function Stage({
           spot.crowd.id
         )
       )}
+      {keeper && (
+        <Keeper
+          slot={keeper}
+          commentCount={commentCount}
+          introduced={introduced}
+          director={director.current!}
+          onOpenPanel={onOpenPanel}
+          onFarewell={onFarewell}
+        />
+      )}
     </>
   );
+}
+
+interface Drawn {
+  spots: Spot[];
+  keeper?: Slot;
 }
 
 function useVoice(): boolean {
@@ -109,7 +134,7 @@ function useSpokenMarks(spots: Spot[]) {
       });
       setHighlight(
         `commentarium-says-${color}`,
-        said.map(({ crowd }) => crowd.range)
+        said.flatMap(({ crowd }) => crowd.range ?? [])
       );
     }
   }, [spots]);

@@ -19,7 +19,8 @@ export interface Question {
   pictures: Box[];
   solid: Box[]; // other creatures and their bubbles
   view: Box; // the bubble has to be inside
-  hasSteps: boolean; // the slip has buttons for the other comments
+  // What is on the slip, if there is one: also buttons for the other comments?
+  tools: keyof typeof TOOLS_WIDTH | null;
   // Who asked knows who speaks, so the tail may stop where others stand in
   // between.
   isAsked: boolean;
@@ -215,9 +216,9 @@ class Search {
     side: Side,
     tail: Box[]
   ): Box | null {
-    if (kind === "hush") return box;
-    const { hasSteps, view } = this.question;
-    const width = hasSteps ? TOOLS_WIDTH.steps : TOOLS_WIDTH.plain;
+    const { tools: slip, view } = this.question;
+    if (kind === "hush" || !slip) return box;
+    const width = TOOLS_WIDTH[slip];
     const middle = (box.left + box.right) / 2 - width / 2;
     const left = Math.max(view.left, Math.min(middle, view.right - width));
     const top = box.top + 5 - TOOLS_HEIGHT;

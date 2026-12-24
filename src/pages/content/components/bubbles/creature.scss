@@ -106,6 +106,10 @@ $settle: cubic-bezier(0.3, 1.35, 0.5, 1);
   rotate: 84deg;
 }
 
+.from-left .pupil {
+  rotate: -84deg;
+}
+
 .dot {
   transition: transform 0.22s $spring;
 }

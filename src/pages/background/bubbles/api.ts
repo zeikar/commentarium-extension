@@ -17,7 +17,7 @@ export interface BubblesConfig {
   enabled: boolean; // automatic display on pages
   selectionEnabled: boolean; // select-to-comment button
   openCount: number; // sentences whose bubble starts open
-  cornerCount: number; // comments the corner card steps through by itself
+  cornerCount: number; // comments on the whole page that get a creature
   listRefreshMinutes: number;
   quoteMaxLength: number;
 }

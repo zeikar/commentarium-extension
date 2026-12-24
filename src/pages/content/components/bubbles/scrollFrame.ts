@@ -120,9 +120,9 @@ export class ScrollFrames {
   }
 
   /** The frame that the content of this element moves with. */
-  around(start: Element): ScrollFrame {
+  around(start: Element | null): ScrollFrame {
     for (
-      let element: Element | null = start;
+      let element = start;
       element && element !== document.documentElement;
       element = element.parentElement
     ) {

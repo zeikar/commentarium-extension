@@ -4,6 +4,16 @@ import type { Sentence, Surroundings } from "./placement";
 
 /** Reads the page for placement.ts. All boxes are relative to the window. */
 
+/** What a creature can look over: the top of a box, or a line under a heading. */
+export interface Ledge {
+  element: Element;
+  isBottom: boolean; // of the element. Its top otherwise
+}
+
+interface Surveyed extends Surroundings {
+  ledges: Ledge[];
+}
+
 const CONTROLS = [
   "button, input, select, textarea, [role='button']",
   "[contenteditable]:not([contenteditable='false' i])",
@@ -11,18 +21,21 @@ const CONTROLS = [
 ].join();
 const PICTURES = "img, svg";
 const ICON_SIZE = 80; // px. Smaller pictures are mostly buttons or links
+const SHORTEST_RULE = 320; // px, for a ledge
 
 /**
  * What there is to cover in a part of the page. Leaves out what does not
- * scroll with it (bars.ts).
+ * scroll with it (bars.ts). An element that scrolls by itself is covered as a
+ * whole, unless only what shows in it right now is of interest.
  */
-export function survey(root: Element, region: Box): Surroundings {
-  const found: Surroundings = {
+export function survey(root: Element, region: Box, isNow = false): Surveyed {
+  const found: Surveyed = {
     words: [],
     controls: [],
     pictures: [],
     frames: [],
     rules: [],
+    ledges: [],
   };
   const range = document.createRange();
 
@@ -61,7 +74,7 @@ export function survey(root: Element, region: Box): Surroundings {
         clip = shared(clip, rect);
         // One pixel of a text for screen readers.
         if (!isBox(clip, 3) || style.clip !== "auto") return;
-        if (scrolls(element, style)) {
+        if (!isNow && scrolls(element, style)) {
           // Another part of it may be there in a moment.
           found.controls.push(clip);
           return;
@@ -69,8 +82,9 @@ export function survey(root: Element, region: Box): Surroundings {
       }
       const seen = shared(rect, clip);
       if (isBox(seen, 3) && style.visibility === "visible") {
-        if (addThing(found, element, seen)) return;
-        addFrame(found, seen, style, paper);
+        const thing = { element, rect, clip };
+        if (addThing(found, thing, seen)) return;
+        addFrame(found, thing, style, paper);
       }
       if (opacityOf(style.backgroundColor) > 0.1) paper = style.backgroundColor;
     }
@@ -82,8 +96,15 @@ export function survey(root: Element, region: Box): Surroundings {
   return found;
 }
 
+interface Thing {
+  element: Element;
+  rect: Box;
+  clip: Box; // the part of it that shows is in there
+}
+
 /** Buttons, pictures and the like, which are covered as a whole. */
-function addThing(found: Surroundings, element: Element, box: Box): boolean {
+function addThing(found: Surveyed, thing: Thing, box: Box): boolean {
+  const { element } = thing;
   if (element.matches(CONTROLS)) {
     found.controls.push(box);
     return true;
@@ -91,7 +112,10 @@ function addThing(found: Surroundings, element: Element, box: Box): boolean {
   if (element.matches(PICTURES)) {
     const size = Math.min(box.right - box.left, box.bottom - box.top);
     if (size < ICON_SIZE) found.controls.push(box);
-    else found.pictures.push({ ...box, isLink: !!element.closest("a") });
+    else {
+      found.pictures.push({ ...box, isLink: !!element.closest("a") });
+      if (isRoomy(thing.rect)) addLedge(found, thing, false);
+    }
     return true;
   }
   if (element.localName === "a" && !element.firstElementChild) {
@@ -102,11 +126,13 @@ function addThing(found: Surroundings, element: Element, box: Box): boolean {
 }
 
 function addFrame(
-  found: Surroundings,
-  box: Box,
+  found: Surveyed,
+  thing: Thing,
   style: CSSStyleDeclaration,
   paper: string
 ): void {
+  const rect = belowCaption(thing.element, thing.rect);
+  const box = shared(rect, thing.clip);
   const hasLine = (side: "top" | "right" | "bottom" | "left") =>
     style.getPropertyValue(`border-${side}-width`) !== "0px" &&
     opacityOf(style.getPropertyValue(`border-${side}-color`)) > 0.1;
@@ -116,10 +142,57 @@ function addFrame(
   const [top, bottom] = [hasLine("top"), hasLine("bottom")];
   if (isPainted || (top && bottom && hasLine("left"))) {
     found.frames.push(box);
+    if (isRoomy(rect)) addLedge(found, thing, false);
     return;
   }
-  if (top) found.rules.push({ ...box, bottom: box.top + 1 });
-  if (bottom) found.rules.push({ ...box, top: box.bottom - 1 });
+  const isLong = rect.right - rect.left >= SHORTEST_RULE;
+  if (top) {
+    found.rules.push({ ...box, bottom: box.top + 1 });
+    if (isLong) addLedge(found, thing, false);
+  }
+  if (bottom) {
+    found.rules.push({ ...box, top: box.bottom - 1 });
+    if (isLong) addLedge(found, thing, true);
+  }
+}
+
+/** Not a badge, and not a part of the page that is as wide as all of it. */
+function isRoomy({ left, top, right, bottom }: Box): boolean {
+  const width = right - left;
+  return width >= 180 && width < 760 && bottom - top >= 110;
+}
+
+/** Only where both its ends show. */
+function addLedge(
+  { ledges }: Surveyed,
+  { element, clip }: Thing,
+  isBottom: boolean
+): void {
+  const ledge = { element, isBottom };
+  const { left, top, right } = ledgeLine(ledge);
+  const isWhole =
+    left >= clip.left - 1 &&
+    right <= clip.right + 1 &&
+    top >= clip.top - 1 &&
+    top <= clip.bottom;
+  if (isWhole) ledges.push(ledge);
+}
+
+/** Where it is now, as a box without any height. */
+export function ledgeLine({ element, isBottom }: Ledge): Box {
+  const rect = belowCaption(element, element.getBoundingClientRect());
+  const y = isBottom ? rect.bottom - 1 : rect.top;
+  return { left: rect.left, top: y, right: rect.right, bottom: y };
+}
+
+/** The frame of a table begins under its caption. */
+function belowCaption(element: Element, rect: Box): Box {
+  const { left, top, right, bottom } = rect;
+  const caption = element instanceof HTMLTableElement && element.caption;
+  if (!caption || getComputedStyle(caption).captionSide === "bottom") {
+    return { left, top, right, bottom };
+  }
+  return { left, top: caption.getBoundingClientRect().bottom, right, bottom };
 }
 
 /** Whether any of it may be in that part of the page. */
@@ -294,8 +367,8 @@ function isCutOff(range: Range, line: Box): boolean {
 }
 
 /** The color a bubble that lies on text clears its surroundings with. */
-export function paperUnder(range: Range): string {
-  let element: Element | null = blockAround(range.startContainer);
+export function paperUnder(start: Element): string {
+  let element: Element | null = start;
   for (; element; element = element.parentElement) {
     const { backgroundColor } = getComputedStyle(element);
     if (opacityOf(backgroundColor) === 1) return backgroundColor;

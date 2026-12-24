@@ -88,6 +88,7 @@ function measureText(
   if (!hush) {
     fill(words, content.text);
     if (kind === "block" && !content.whole) cut = cutToFit(words, content.text);
+    if (content.label) words.append(element("small", "", content.label));
   }
 
   const box = words.getBoundingClientRect();

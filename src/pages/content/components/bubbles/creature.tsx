@@ -35,6 +35,7 @@ interface CreatureProps {
   snore?: Point; // where its "zz" goes up, if it is one that snores
   isExpanded?: boolean; // if clicking it shows more than what it says itself
   isCovered?: boolean; // by something it must not be seen on
+  fromLeft?: boolean; // where it leans in from, instead of the right
   onClick: () => void;
 }
 
@@ -51,6 +52,7 @@ export default function Creature({
   snore,
   isExpanded = state === "speaking",
   isCovered,
+  fromLeft = false,
   onClick,
 }: CreatureProps) {
   const { shape, color } = creatureFor(commentId);
@@ -63,6 +65,7 @@ export default function Creature({
     <button
       className={
         `creature ${pose} ${state}` +
+        (fromLeft ? " from-left" : "") +
         (blinking ? " blinking" : "") +
         (isCovered ? " covered" : "")
       }
@@ -84,7 +87,7 @@ export default function Creature({
       {/* One box per kind of movement, or they fight over one transform. */}
       <span
         className="clip"
-        style={pose === "lean" ? lyingDown(shape, scale) : undefined}
+        style={pose === "lean" ? lyingDown(shape, scale, fromLeft) : undefined}
       >
         <span className="pop">
           <span className="hop">
@@ -107,18 +110,22 @@ export default function Creature({
   );
 }
 
-/** On its side, with all below its eyes behind the right edge of its box. */
-function lyingDown(shape: ShapeName, scale: number): CSSProperties {
+/** On its side, with all below its eyes behind the edge of its box. */
+function lyingDown(
+  shape: ShapeName,
+  scale: number,
+  fromLeft: boolean
+): CSSProperties {
   const { width, height, head } = SHAPES[shape];
   const eyes = downToEyes(shape);
   return {
     position: "absolute",
-    left: (eyes - width / 2) * scale,
-    top: (head[1] - eyes) * scale,
+    left: ((fromLeft ? 0 : eyes) - width / 2) * scale,
+    top: ((fromLeft ? -head[0] : head[1]) - eyes) * scale,
     width: width * scale,
     height: height * scale,
     transformOrigin: `50% ${eyes * scale}px`,
-    transform: "rotate(-84deg)", // not quite flat
+    transform: `rotate(${fromLeft ? 84 : -84}deg)`, // not quite flat
   };
 }
 

@@ -35,9 +35,9 @@ export function setHighlight(name: HighlightName, ranges: Range[]): void {
 }
 
 /** Whether the text is light there, and so the page behind it dark. */
-export function isOnDark({ startContainer }: Range): boolean {
+export function isOnDark(element: Element): boolean {
   // Links have colors of their own.
-  const text = startContainer.parentElement!.closest(":not(a, a *)")!;
+  const text = element.closest(":not(a, a *)")!;
   const { color } = getComputedStyle(text);
   const [a, b, c] = (color.match(/[\d.]+/g) ?? [0, 0, 0]).map(Number);
   if (/^ok/.test(color)) return a > 0.65;

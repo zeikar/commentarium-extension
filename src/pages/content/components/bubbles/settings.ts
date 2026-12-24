@@ -4,6 +4,7 @@ export interface BubbleSettings {
   offEverywhere: boolean;
   offSites: string[]; // hostnames without "www."
   quiet: boolean; // comments still load, but every creature starts asleep
+  introduced: boolean; // the keeper has said once whose creatures these are
 }
 
 export function isOnFor(settings: BubbleSettings, hostname: string): boolean {
@@ -28,6 +29,10 @@ export function setQuiet(quiet: boolean): Promise<void> {
   return update(() => ({ quiet }));
 }
 
+export function setIntroduced(): Promise<void> {
+  return update(() => ({ introduced: true }));
+}
+
 // Starts from what is stored, not from what a tab shows: a tab that could not
 // read the settings would otherwise overwrite them.
 async function update(
@@ -50,7 +55,7 @@ export async function readSettings(): Promise<BubbleSettings> {
 
 // Field by field, so one bad field can't undo an "off" saved in another.
 export function parseSettings(raw: unknown): BubbleSettings {
-  const { offEverywhere, offSites, quiet } = (raw ?? {}) as Record<
+  const { offEverywhere, offSites, quiet, introduced } = (raw ?? {}) as Record<
     string,
     unknown
   >;
@@ -58,9 +63,10 @@ export function parseSettings(raw: unknown): BubbleSettings {
     offEverywhere: offEverywhere === true,
     offSites: Array.isArray(offSites) ? offSites : [],
     quiet: quiet === true,
+    introduced: introduced === true,
   };
 }
 
-function siteOf(hostname: string): string {
+export function siteOf(hostname: string): string {
   return hostname.replace(/^www\./, "");
 }

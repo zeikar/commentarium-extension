@@ -116,6 +116,16 @@
   text-wrap: pretty;
 }
 
+.text small {
+  display: block;
+  margin-top: 2px;
+  color: #6b655b;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+
 .bubble .more {
   color: $link;
   text-decoration: underline;

@@ -2,7 +2,8 @@
 export type BubbleKind = "voice" | "shout" | "block" | "hush";
 
 export type BubbleContent =
-  | { text: string; whole?: boolean } // whole: however long it is
+  // whole: however long it is. label: a small line under it.
+  | { text: string; whole?: boolean; label?: string }
   | { list: { id: string; text: string }[] } // comments
   | { hush: true };
 

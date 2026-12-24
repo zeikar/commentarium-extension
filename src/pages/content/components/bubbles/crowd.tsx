@@ -65,11 +65,16 @@ export default memo(function CrowdView({
       className={
         "spot" +
         (isDark ? " dark" : "") +
+        (say && !say.place && !say.isAsked ? " roused" : "") +
         (isOver(spot.since) ? " settled" : "")
       }
       style={{ "--paper": paper } as CSSProperties}
       role="group"
-      aria-label={`Comments on “${quoteOf(crowd.range)}”`}
+      aria-label={
+        crowd.range
+          ? `Comments on “${quoteOf(crowd.range)}”`
+          : "Comment about this page"
+      }
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !say) return;
         event.preventDefault();

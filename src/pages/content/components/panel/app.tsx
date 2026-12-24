@@ -267,6 +267,7 @@ export default function App() {
         pageUrl={pageUrl}
         on={on}
         quiet={bubbleSettings.quiet}
+        introduced={bubbleSettings.introduced}
         onOpenPanel={openPanel}
         focusRef={focusRef}
       />

@@ -17,10 +17,10 @@ const comment = (
 });
 
 const crowds = (...comments: BubbleComment[]) =>
-  findCrowds(comments).map(({ id, comments, range }) => ({
+  findCrowds(comments, 2).map(({ id, comments, range }) => ({
     id,
     who: comments.map((c) => c.id).join(" "),
-    quote: String(range),
+    quote: range && String(range),
   }));
 
 describe("findCrowds", () => {
@@ -48,13 +48,24 @@ describe("findCrowds", () => {
     ).toEqual(["a", "b", "c"]);
   });
 
-  it("leaves out what is not on the page, and comments on all of it", () => {
+  it("leaves out what is not on the page", () => {
+    expect(crowds(comment("a", "It snows"), comment("c", "today"))).toEqual([
+      { id: "c", who: "c", quote: "today" },
+    ]);
+  });
+
+  it("puts the first few on the whole page last, each by itself", () => {
     expect(
       crowds(
-        comment("a", "It snows"),
+        comment("a", null),
         comment("b", null),
-        comment("c", "today")
+        comment("c", null),
+        comment("d", "today")
       )
-    ).toEqual([{ id: "c", who: "c", quote: "today" }]);
+    ).toEqual([
+      { id: "d", who: "d", quote: "today" },
+      { id: "a", who: "a", quote: null },
+      { id: "b", who: "b", quote: null },
+    ]);
   });
 });

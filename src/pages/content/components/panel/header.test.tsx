@@ -15,7 +15,12 @@ vi.mock("../bubbles/trusted", { spy: true });
 
 const SETTINGS_KEY = "commentarium.bubbles.settings";
 const HERE = location.hostname;
-const DEFAULTS = { offEverywhere: false, offSites: [], quiet: false };
+const DEFAULTS = {
+  offEverywhere: false,
+  offSites: [],
+  quiet: false,
+  introduced: false,
+};
 
 const store = (value: unknown) =>
   chrome.storage.local.set({ [SETTINGS_KEY]: value });
@@ -80,14 +85,18 @@ describe("the host page", () => {
   });
 
   it("has nothing to lay under a click while the panel is closed", async () => {
-    const { container, rerender } = render(<HeaderWithSettings shown={false} />);
+    const { container, rerender } = render(
+      <HeaderWithSettings shown={false} />
+    );
     expect(attachShadow).not.toHaveBeenCalled();
 
     rerender(<HeaderWithSettings />);
     fireEvent.click(menuButton());
     rerender(<HeaderWithSettings shown={false} />);
     expect(menu().queryByRole("button")).toBeNull();
-    expect(container.querySelector(".commentarium-close-button + *")).toBeNull();
+    expect(
+      container.querySelector(".commentarium-close-button + *")
+    ).toBeNull();
 
     // Opened again, it does not start with the switches out.
     rerender(<HeaderWithSettings />);

@@ -13,6 +13,9 @@ interface Bar {
  * buttons. The page's sentences pass under them, and so do the creatures.
  */
 export class Bars {
+  /** What of ours stays there too: the keeper and its bubble. */
+  own: Box[] = [];
+
   private bars: Bar[] = [];
 
   /** Looks for them again. Reads a style per element of the page. */
@@ -44,20 +47,32 @@ export class Bars {
    * sentence is in.
    */
   inkIn(part: Box, asker: Element | null): Box[] {
-    return this.bars.flatMap((bar) => {
+    const ink = this.bars.flatMap((bar) => {
       if (!touch(bar.at, part) || bar.element.contains(asker)) return [];
       bar.ink ??= inkOf(bar);
-      return bar.ink
-        .map((box) => shift(box, bar.at.left, bar.at.top))
-        .filter((box) => touch(box, part));
+      return bar.ink.map((box) => shift(box, bar.at.left, bar.at.top));
+    });
+    return [...ink, ...this.own].filter((box) => touch(box, part));
+  }
+
+  /** What there is to read or to use of them in this part right now. */
+  wordsIn(part: Box): Box[] {
+    return this.bars.flatMap(({ element, at }) => {
+      if (!touch(at, part) || !isInFront(element, inWindow(at))) return [];
+      const { words, controls } = survey(element, part, true);
+      return [...words, ...controls];
     });
   }
 }
 
+function inWindow(box: Box): Box {
+  return shared(box, new DOMRect(0, 0, innerWidth, innerHeight));
+}
+
 function inkOf({ element, at }: Bar): Box[] {
-  const inWindow = shared(at, new DOMRect(0, 0, innerWidth, innerHeight));
-  if (!isInFront(element, inWindow)) return [];
-  const { words, controls, pictures, frames } = survey(element, inWindow);
+  const seen = inWindow(at);
+  if (!isInFront(element, seen)) return [];
+  const { words, controls, pictures, frames } = survey(element, seen);
   const ink = [...words, ...controls, ...pictures, ...frames];
   if (opacityOf(getComputedStyle(element).backgroundColor) > 0.1) ink.push(at);
   return ink.map((box) => shift(box, -at.left, -at.top));

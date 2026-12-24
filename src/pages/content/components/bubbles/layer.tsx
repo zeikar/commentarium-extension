@@ -1,9 +1,9 @@
 import {
   type ComponentType,
+  type ReactNode,
   useCallback,
   useEffect,
   useImperativeHandle,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -32,6 +32,7 @@ interface BubbleLayerProps {
   pageUrl: string;
   on: boolean; // the settings, for this site
   quiet: boolean; // nobody speaks without being asked
+  introduced: boolean; // the keeper has said what this is, on some page
   onOpenPanel: (anchor?: CommentAnchor) => void;
   focusRef: React.Ref<FocusAnchor>;
 }
@@ -44,27 +45,36 @@ export default function BubbleLayer({
   pageUrl,
   on,
   quiet,
+  introduced,
   onOpenPanel,
   focusRef,
 }: BubbleLayerProps) {
   const { comments, config } = usePageBubbles(pageUrl, on);
-  const quoting = useMemo(
-    () => comments.filter(({ anchor }) => anchor),
-    [comments]
-  );
-  const crowds = useCrowds(quoting);
-  const Stage = useStage(quoting.length > 0);
+  const crowds = useCrowds(comments, config?.cornerCount ?? 0);
+  const Stage = useStage(comments.length > 0);
+  // Stays for a moment when everything else here has gone.
+  const [farewell, setFarewell] = useState<ReactNode>(null);
+  useEffect(() => {
+    if (on) setFarewell(null); // undone, there or in the panel's menu
+  }, [on]);
 
   useImperativeHandle(focusRef, () => focusAnchor, []);
 
-  if (!Stage || !config || crowds.length === 0) return null;
   return (
-    <Stage
-      crowds={crowds}
-      openCount={config.openCount}
-      quiet={quiet}
-      onOpenPanel={onOpenPanel}
-    />
+    <>
+      {Stage && config && crowds && (
+        <Stage
+          crowds={crowds}
+          commentCount={comments.length}
+          openCount={config.openCount}
+          quiet={quiet}
+          introduced={introduced}
+          onOpenPanel={onOpenPanel}
+          onFarewell={setFarewell}
+        />
+      )}
+      {farewell}
+    </>
   );
 }
 
@@ -84,12 +94,19 @@ function useStage(isNeeded: boolean): ComponentType<StageProps> | null {
   return isNeeded ? Stage : null;
 }
 
-const NOBODY: Crowd[] = [];
-
-/** Finds the quoted sentences and marks them, again whenever the page changes. */
-function useCrowds(comments: BubbleComment[]): Crowd[] {
-  const [found, setFound] = useState({ comments, crowds: NOBODY });
-  const latest = useRef(comments);
+/**
+ * Finds the quoted sentences and marks them, again whenever the page changes.
+ * Null before the first time.
+ */
+function useCrowds(
+  comments: BubbleComment[],
+  cornerCount: number
+): Crowd[] | null {
+  const [found, setFound] = useState<{
+    comments: BubbleComment[];
+    crowds: Crowd[];
+  }>();
+  const latest = useRef({ comments, cornerCount });
   const pendingPass = useRef<number>();
   const lastPassMs = useRef(0);
 
@@ -99,19 +116,20 @@ function useCrowds(comments: BubbleComment[]): Crowd[] {
     pendingPass.current ??= window.setTimeout(() => {
       pendingPass.current = undefined;
       const startedAt = performance.now();
-      const crowds = findCrowds(latest.current);
+      const { comments, cornerCount } = latest.current;
+      const crowds = findCrowds(comments, cornerCount);
       markSentences(crowds);
-      setFound({ comments: latest.current, crowds });
+      setFound({ comments, crowds });
       lastPassMs.current = performance.now() - startedAt;
     }, Math.max(PASS_DELAY_MS, PASS_REST_FACTOR * lastPassMs.current));
   }, []);
 
   useEffect(() => {
-    latest.current = comments;
+    latest.current = { comments, cornerCount };
     if (comments.length > 0) requestPass();
-  }, [comments, requestPass]);
+  }, [comments, cornerCount, requestPass]);
 
-  // Most pages have nothing to mark. They are not watched and never scanned.
+  // Most pages have no comments. They are not watched and never scanned.
   const hasComments = comments.length > 0;
   useEffect(() => {
     if (!hasComments) return;
@@ -136,16 +154,18 @@ function useCrowds(comments: BubbleComment[]): Crowd[] {
   }, [hasComments, requestPass]);
 
   // Never those of the page before.
-  return found.comments === comments ? found.crowds : NOBODY;
+  return found?.comments === comments ? found.crowds : null;
 }
 
 function markSentences(crowds: Crowd[]): void {
-  const dark = new Set(crowds.filter(({ range }) => isOnDark(range)));
-  const rangesOf = (some: Crowd[]) => some.map(({ range }) => range);
-  setHighlight("commentarium-quote-dark", rangesOf([...dark]));
+  const ranges = crowds.flatMap(({ range }) => range ?? []);
+  const dark = new Set(
+    ranges.filter((range) => isOnDark(range.startContainer.parentElement!))
+  );
+  setHighlight("commentarium-quote-dark", [...dark]);
   setHighlight(
     "commentarium-quote",
-    rangesOf(crowds.filter((crowd) => !dark.has(crowd)))
+    ranges.filter((range) => !dark.has(range))
   );
 }
 

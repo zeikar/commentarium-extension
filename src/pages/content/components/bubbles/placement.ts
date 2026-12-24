@@ -89,15 +89,18 @@ function placeAmong(
 }
 
 /** What nobody may cover. Without a player or the like behind the sentence. */
-export function wordsAndControls(near: Surroundings, end: Box): Box[] {
-  return [...near.words, ...near.controls.filter((box) => !isInside(end, box))];
+export function wordsAndControls(near: Surroundings, end?: Box): Box[] {
+  const isBehind = (box: Box) => !!end && isInside(end, box);
+  return [...near.words, ...near.controls.filter((box) => !isBehind(box))];
 }
 
 /** Whether a crew still covers nothing where it is. */
-export function isStillFree(crew: Crew, scene: Scene): boolean {
+export function isStillFree(
+  crew: Crew,
+  scene: Pick<Scene, "near" | "taken" | "bounds"> & Partial<Scene>
+): boolean {
   const { near, sentence, taken, bounds } = scene;
-  const end = sentence.lines[sentence.lines.length - 1];
-  const walls = [...wordsAndControls(near, end), ...taken];
+  const walls = [...wordsAndControls(near, sentence?.lines.at(-1)), ...taken];
   const parts = crew.stroke ? [...crew.seen, crew.stroke.solid] : crew.seen;
   return parts.every(
     (part) =>
@@ -135,7 +138,8 @@ function startsOf({ lines, lineEnd, endsBlock }: Sentence): Start[] {
   });
 }
 
-interface Found extends Omit<Crew, "stroke" | "underlines"> {
+interface Found extends Pick<Crew, "slots" | "seen"> {
+  pose: "stand" | "hang" | "lean";
   cost: number;
   start: Start;
   ground: number; // what they stand on, or the bar they hang from

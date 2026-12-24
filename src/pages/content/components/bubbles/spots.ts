@@ -5,6 +5,7 @@ import { creatureFor } from "./creatureShapes";
 import type { Crowd } from "./groups";
 import { type Crew, recast } from "./crew";
 import type { ScrollFrame } from "./scrollFrame";
+import type { Ledge } from "./survey";
 
 /** What a crowd says. */
 export interface Say {
@@ -28,7 +29,8 @@ export interface Covered {
 export interface Spot {
   crowd: Crowd;
   frame: ScrollFrame;
-  crew: Crew | null; // relative to the first line of the sentence
+  ledge: Ledge | null; // for a comment on the whole page, once it has found one
+  crew: Crew | null; // relative to the first line of the sentence, or the ledge
   since?: number; // when it first came into sight
   snore?: { slot: number; x: number; y: number };
   rest: Range | null; // the words between the sentence and the stroke
@@ -66,7 +68,7 @@ export function crewFor({ crowd, crew }: Spot, who: number | "all"): Crew {
 export class Spots {
   isChanged = false;
   readonly drawn = new Set<string>(); // those in the window
-  // Of each sentence in its frame. Not in the spot, because it is written to
+  // Of each sentence or ledge in its frame. Not in the spot, because it is written to
   // the page without rendering anything.
   readonly corners = new Map<string, Point>();
 
@@ -77,6 +79,7 @@ export class Spots {
     const spots = new Map<string, Spot>();
     for (const crowd of crowds) {
       const known = this.spots.get(crowd.id) ?? {
+        ledge: null,
         crew: null,
         rest: null,
         isInRow: false,
@@ -106,10 +109,14 @@ export class Spots {
     return spot;
   }
 
-  /** The top left of a sentence in the window. */
+  /** The top left of a sentence or a ledge in the window. */
   corner({ crowd, frame }: Spot): Point {
     const { x, y } = this.corners.get(crowd.id) ?? { x: 0, y: 0 };
     return { x: x + frame.origin.x, y: y + frame.origin.y };
+  }
+
+  setCorner(id: string, { left, top }: Box, { origin }: ScrollFrame): void {
+    this.corners.set(id, { x: left - origin.x, y: top - origin.y });
   }
 
   /** Whether it is within so many window heights of the window. */
@@ -122,15 +129,21 @@ export class Spots {
   /** What the other crowds stand on, and what their bubbles lie on. */
   takenFrom(spot: Spot, { withBubbles }: { withBubbles: boolean }): Box[] {
     return this.all().flatMap((other) => {
-      const { crowd, frame, crew, say } = other;
-      if (crowd.id === spot.crowd.id || frame !== spot.frame || !crew)
-        return [];
-      const boxes = [...crew.seen];
-      if (crew.stroke) boxes.push(crew.stroke.solid);
-      if (withBubbles && say?.place) boxes.push(say.place.box);
-      const { x, y } = this.corner(other);
-      return boxes.map((box) => shift(box, x, y));
+      const isOther = other.crowd.id !== spot.crowd.id;
+      if (!isOther || other.frame !== spot.frame) return [];
+      return this.boxesOf(other, { withBubbles });
     });
+  }
+
+  /** What it stands on, in the window. */
+  boxesOf(spot: Spot, { withBubbles }: { withBubbles: boolean }): Box[] {
+    const { crew, say } = spot;
+    if (!crew) return [];
+    const boxes = [...crew.seen];
+    if (crew.stroke) boxes.push(crew.stroke.solid);
+    if (withBubbles && say?.place) boxes.push(say.place.box);
+    const { x, y } = this.corner(spot);
+    return boxes.map((box) => shift(box, x, y));
   }
 
   /** How the crowd above it holds on to its sentence. */

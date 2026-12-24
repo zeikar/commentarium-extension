@@ -11,18 +11,20 @@ import { type BubbleSize, bubbleSizes } from "./bubbleSize";
 import { headOf, moveCrew } from "./crew";
 import { type Surroundings, wordsAndControls } from "./placement";
 import { crewFor, inSight, type Say, type Spot, type Spots } from "./spots";
-import { linesOf, survey } from "./survey";
+import { ledgeLine, linesOf, survey } from "./survey";
 
 const EDGE = 6; // px between a bubble and the edge of the window
 const REACH = 480; // px above and below a sentence where its bubble can be
 const PAUSE_MS = 600; // for climbing up, before one begins to speak
+const NEXT_MS = 110; // from one who begins to the next
 
 /** Who speaks: what the reader asks for, and a few who begin by themselves. */
 export class Speech {
-  quiet = false;
+  quiet = false; // the setting. The keeper's buttons change it as well
 
   private openers: string[] = [];
-  private readonly opened = new Set<string>(); // openers that had their turn
+  private isEveryoneUp = false; // because the reader asked for all of them
+  private readonly opened = new Set<string>(); // those that had their turn
   private turns = 0;
   private readonly sizes = new Map<string, BubbleSize[]>();
 
@@ -37,6 +39,29 @@ export class Speech {
     this.openers = openers;
   }
 
+  // ---- the keeper's two buttons ----
+
+  /** They all open their eyes at once, and then the words go round (open). */
+  wakeAll(): void {
+    this.isEveryoneUp = true;
+    this.opened.clear();
+    for (const spot of this.spots.all()) {
+      if (spot.crew && !spot.say) this.openEyes(spot);
+    }
+  }
+
+  private openEyes(spot: Spot): void {
+    const awake = { who: 0, isWhole: false, isAsked: false };
+    this.say(spot, awake, null, { hush: true });
+  }
+
+  quietAll(): void {
+    this.isEveryoneUp = false;
+    for (const { crowd, say } of this.spots.all()) {
+      if (say) this.sleep(crowd.id);
+    }
+  }
+
   // ---- when asked ----
 
   /** Someone was clicked. Whoever is speaking already goes back to sleep. */
@@ -48,14 +73,14 @@ export class Speech {
   }
 
   sleep(id: string): void {
-    this.hadItsTurn(id);
+    this.opened.add(id);
     this.spots.change(id, { say: null });
   }
 
   speak(id: string, who: number | "all", isWhole = false): void {
     const spot = this.spots.get(id);
     if (!spot?.crew) return;
-    this.hadItsTurn(id);
+    this.opened.add(id);
     const place = this.answer(spot, who, isWhole);
     this.say(spot, { who, isWhole, isAsked: true }, place);
   }
@@ -64,7 +89,7 @@ export class Speech {
   step(id: string, by: number): void {
     const spot = this.spots.get(id);
     if (!spot?.crew || !spot.say || spot.say.who === "all") return;
-    this.hadItsTurn(id);
+    this.opened.add(id);
     const count = spot.crowd.comments.length;
     const who = (spot.say.who + by + count) % count;
     const place =
@@ -130,21 +155,35 @@ export class Speech {
   // ---- by themselves ----
 
   /**
-   * Lets the openers begin that are in sight. Returns after how long to try
-   * again, for one that has only just climbed up.
+   * Lets one of the openers begin that are in sight, or of all when everyone is
+   * up. Returns after how long to try again, for the next one or for one that
+   * has only just climbed up.
    */
   open(): number | undefined {
-    if (this.quiet || this.opened.size >= this.openers.length) return undefined;
+    if (this.quiet) return undefined;
     let soonest: number | undefined;
-    for (const id of this.openers) {
+    for (const id of this.isEveryoneUp ? this.byCorner() : this.openers) {
       const spot = this.spots.get(id);
-      if (!spot?.crew || spot.say || this.opened.has(id)) continue;
+      if (!spot?.crew || this.opened.has(id)) continue;
+      if (spot.say?.place || spot.say?.isAsked) continue;
       if (!spot.since || !this.isInSight(spot)) continue;
       const pause = spot.since + PAUSE_MS - performance.now();
-      if (pause <= 0) this.begin(spot);
-      else soonest = Math.min(pause, soonest ?? pause);
+      if (pause > 0) soonest = Math.min(pause, soonest ?? pause);
+      else if (this.begin(spot)) return NEXT_MS;
     }
     return soonest;
+  }
+
+  /** Beginning with those next to the keeper, who gave the sign. */
+  private byCorner(): string[] {
+    const distance = (spot: Spot) => {
+      const { x, y } = this.spots.corner(spot);
+      return Math.hypot(x, window.innerHeight - y);
+    };
+    return this.spots
+      .all()
+      .sort((a, b) => distance(a) - distance(b))
+      .map(({ crowd }) => crowd.id);
   }
 
   private isInSight(spot: Spot): boolean {
@@ -157,14 +196,14 @@ export class Speech {
   }
 
   /** Never over a word. "…" where there is no room for more. */
-  private begin(spot: Spot): void {
+  private begin(spot: Spot): boolean {
     const near = lookAround(spot);
     const solid = this.spots.takenFrom(spot, { withBubbles: true });
     const tryTo = (who: number, content: BubbleContent) => {
       const question = this.question(spot, who, content, near);
       const place = placeBubble({ ...question, solid, strict: true });
       if (!place) return false;
-      this.hadItsTurn(spot.crowd.id);
+      this.opened.add(spot.crowd.id);
       this.say(spot, { who, isWhole: false, isAsked: false }, place, content);
       return true;
     };
@@ -173,11 +212,30 @@ export class Speech {
     const { length } = spot.crew!.slots;
     for (let i = 0; i < length; i++) {
       const who = (length - i) % length;
-      if (tryTo(who, contentOf(spot, who, false))) return;
+      if (tryTo(who, contentOf(spot, who, false))) return true;
     }
-    // There may be more room once it has scrolled further.
+    // There may be more room once it has scrolled further. But who was woken
+    // up says something now, or at least has its eyes open.
     const share = this.spots.corner(spot).y / window.innerHeight;
-    if (share > 0.15 && share < 0.85) tryTo(0, { hush: true });
+    if (this.isEveryoneUp || (share > 0.15 && share < 0.85)) {
+      if (tryTo(0, { hush: true })) return true;
+    }
+    if (this.isEveryoneUp) {
+      this.opened.add(spot.crowd.id);
+      if (!spot.say) this.openEyes(spot);
+    }
+    return false;
+  }
+
+  /** Whether it could begin there, wherever the page is scrolled to. */
+  hasRoom(spot: Spot, near: Surroundings): boolean {
+    const question = this.question(spot, 0, contentOf(spot, 0, false), near);
+    return !!placeBubble({
+      ...question,
+      view: grow(spot.frame.bounds, -EDGE),
+      solid: this.spots.takenFrom(spot, { withBubbles: true }),
+      strict: true,
+    });
   }
 
   // ---- when the page has changed ----
@@ -187,6 +245,7 @@ export class Speech {
     const spot = this.spots.get(id)!;
     const { say, crew, frame } = spot;
     if (!say || !crew) return;
+    if (!say.place && !say.isAsked) return; // only awake
     if (isCrewKept && say.place) {
       const { x, y } = this.spots.corner(spot);
       const box = shift(say.place.box, x, y);
@@ -217,9 +276,9 @@ export class Speech {
     const { x, y } = this.spots.corner(spot);
     const crew = moveCrew(crewFor(spot, who), x, y);
     const speaker = Math.min(who, crew.slots.length - 1);
-    const sentence = linesOf(crowd.range);
+    const sentence = crowd.range ? linesOf(crowd.range) : [];
     const view = grow(inSight(frame), -EDGE);
-    const words = wordsAndControls(near, sentence[sentence.length - 1]);
+    const words = wordsAndControls(near, sentence.at(-1));
     const bars = this.bars.inkIn(regionOf(spot), frame.element);
     return {
       sizes: this.sizesOf(crowd.id, content, view.bottom - view.top),
@@ -230,7 +289,8 @@ export class Speech {
       words: [...words, ...bars],
       pictures: near.pictures,
       view,
-      hasSteps: crowd.comments.length > 1 && !("list" in content),
+      tools:
+        crowd.comments.length > 1 && !("list" in content) ? "steps" : "plain",
       isAsked: false,
     };
   }
@@ -279,10 +339,6 @@ export class Speech {
       this.spots.change(other.crowd.id, { say: null });
     }
   }
-
-  private hadItsTurn(id: string): void {
-    if (this.openers.includes(id)) this.opened.add(id);
-  }
 }
 
 /** What there is on the page as far as a bubble can reach. */
@@ -291,19 +347,22 @@ export function lookAround(spot: Spot): Surroundings {
 }
 
 /** From one side to the other: the marker can run on to the end of the line. */
-function regionOf({ crowd, frame: { bounds } }: Spot): Box {
-  const { top, bottom } = grow(around(linesOf(crowd.range)), REACH);
+function regionOf({ crowd, ledge, frame: { bounds } }: Spot): Box {
+  const lines = crowd.range ? linesOf(crowd.range) : [ledgeLine(ledge!)];
+  const { top, bottom } = grow(around(lines), REACH);
   return { left: bounds.left, top, right: bounds.right, bottom };
 }
 
 function contentOf(
-  { crowd: { comments } }: Spot,
+  { crowd: { comments, range } }: Spot,
   who: number | "all",
   whole: boolean
 ): BubbleContent {
   if (who === "all") return { list: comments };
   const { text } = comments[who];
-  return whole ? { text, whole } : { text };
+  // Nothing is marked for it, so it says itself what it is about.
+  const label = range ? undefined : "about this page";
+  return { text, whole, label };
 }
 
 function moveBubble(place: BubblePlace, x: number, y: number): BubblePlace {

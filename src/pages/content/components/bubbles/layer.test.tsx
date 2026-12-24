@@ -70,6 +70,7 @@ const layer = (props: Partial<Parameters<typeof BubbleLayer>[0]>) => (
     pageUrl={PAGE}
     on
     quiet={false}
+    introduced
     onOpenPanel={() => {}}
     focusRef={focusRef}
     {...props}
@@ -125,17 +126,14 @@ describe("loading", () => {
   });
 
   // In this order, for a module is loaded once.
-  it("loads the creatures only for a page that quotes something", async () => {
+  it("loads the creatures only for a page with comments", async () => {
     sendMessage.mockResolvedValueOnce({ status: "miss", config: CONFIG });
     const update = await mountLayer();
     await wait(5000);
-    sendMessage.mockResolvedValueOnce(hit());
-    await update({ pageUrl: OTHER_PAGE });
-    await wait(5000);
     expect(loadStage).not.toHaveBeenCalled();
 
-    sendMessage.mockResolvedValueOnce(hit("It rains"));
-    await update({ pageUrl: PAGE });
+    sendMessage.mockResolvedValueOnce(hit());
+    await update({ pageUrl: OTHER_PAGE });
     await act(() => vi.dynamicImportSettled());
     expect(loadStage).toHaveBeenCalledOnce();
   });
@@ -197,13 +195,19 @@ describe("loading", () => {
 describe("watching", () => {
   const clock = () => document.querySelector("aside")!.firstChild as Text;
 
-  it("neither watches nor scans a page without quotes", async () => {
+  it("does not watch a page without comments", async () => {
+    sendMessage.mockResolvedValue({ status: "miss", config: CONFIG });
+    await mountLayer();
+    await wait(5000);
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it("does not read the text of a page without quotes", async () => {
     sendMessage.mockResolvedValue(hit());
     await mountLayer();
     document.body.append("New text");
     window.dispatchEvent(new Event("resize"));
     await wait(5000);
-    expect(connect).not.toHaveBeenCalled();
     expect(buildTextIndex).not.toHaveBeenCalled();
   });
 

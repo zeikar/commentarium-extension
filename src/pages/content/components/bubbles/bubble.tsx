@@ -1,5 +1,10 @@
 import { useRef } from "react";
-import { type BubbleContent, outline, splitShouts } from "./bubbleShape";
+import {
+  type BubbleContent,
+  outline,
+  type Point,
+  splitShouts,
+} from "./bubbleShape";
 import type { BubblePlace } from "./bubblePlacement";
 import type { BubbleSize } from "./bubbleSize";
 import { Drawing } from "./creature";
@@ -37,7 +42,6 @@ export default function Bubble({
   const { left, top } = box;
   const { kind, width, height } = size;
   const tail = { x: tip.x - left, y: tip.y - top };
-  const d = outline(width, height, tail, kind);
   const hush = "hush" in content;
   return (
     <div
@@ -57,10 +61,7 @@ export default function Bubble({
         transformOrigin: `${tail.x}px ${tail.y}px`,
       }}
     >
-      <svg className="outline" aria-hidden="true">
-        <path className="halo" d={d} />
-        <path className="line" d={d} />
-      </svg>
+      <Outline size={size} tail={tail} />
       <div className="slot">
         {hush ? (
           <button
@@ -73,7 +74,7 @@ export default function Bubble({
         ) : "list" in content ? (
           <List comments={content.list} size={size} />
         ) : (
-          <Words text={content.text} size={size} onShow={onShow} />
+          <Words {...content} size={size} onShow={onShow} />
         )}
       </div>
       {!hush && (
@@ -100,6 +101,17 @@ export default function Bubble({
   );
 }
 
+/** The bubble without its words. The tip of its tail may be anywhere. */
+export function Outline({ size, tail }: { size: BubbleSize; tail: Point }) {
+  const d = outline(size.width, size.height, tail, size.kind);
+  return (
+    <svg className="outline" aria-hidden="true">
+      <path className="halo" d={d} />
+      <path className="line" d={d} />
+    </svg>
+  );
+}
+
 function StepButtons({ at, count, onStep }: Steps) {
   return (
     <div className="steps">
@@ -122,11 +134,13 @@ function StepButtons({ at, count, onStep }: Steps) {
 
 interface WordsProps {
   text: string;
+  label?: string;
   size: BubbleSize;
   onShow: () => void;
 }
 
-function Words({ text, size: { innerWidth, cut }, onShow }: WordsProps) {
+function Words({ text, label, size, onShow }: WordsProps) {
+  const { innerWidth, cut } = size;
   return (
     <div className="text" dir="auto" style={{ width: innerWidth }}>
       {splitShouts(cut ?? text).map((part, i) =>
@@ -146,6 +160,7 @@ function Words({ text, size: { innerWidth, cut }, onShow }: WordsProps) {
           </button>
         </>
       )}
+      {label && <small>{label}</small>}
     </div>
   );
 }

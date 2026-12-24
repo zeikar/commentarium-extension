@@ -74,6 +74,11 @@ afterEach(() => {
 });
 
 describe("one comment", () => {
+  it("can say what it is about", () => {
+    show({ text: "Nice.", label: "about this page" });
+    expect(words().querySelector("small")).toHaveTextContent("about this page");
+  });
+
   it("shows markup as it was written", () => {
     const text = `<img src=x onerror="alert(1)"> **bold** &amp; <b>hi</b>`;
     show({ text });

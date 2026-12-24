@@ -18,11 +18,12 @@ export interface Slot {
   pose: Pose;
   scale: number;
   box: Box;
+  fromLeft?: boolean; // where it leans in from, instead of the right
 }
 
 /** The creatures of a sentence, each at its place. */
 export interface Crew {
-  pose: "stand" | "hang" | "lean";
+  pose: "stand" | "hang" | "lean" | "peek";
   slots: Slot[]; // the first comment's first, those in front before the others
   seen: Box[]; // what shows of each, as much as the ones in front leave
   stroke: Stroke | null; // of the marker, from the words to the feet
@@ -69,27 +70,28 @@ export interface Head extends Point {
   reach(angle: number): number;
 }
 
-export function headOf({ shape, pose, scale, box }: Slot): Head {
-  const { width, head, eyes, reach } = SHAPES[shape];
+export function headOf({ shape, pose, scale, box, fromLeft }: Slot): Head {
+  const { width, height, head, eyes, reach } = SHAPES[shape];
   const [{ x: eyeX, y: eyeY }] = eyes;
-  const leans = pose === "lean";
   const at = {
     x: box.left + (width / 2 + eyeX) * scale,
     y: box.bottom + eyeY * scale,
   };
   if (pose === "crowd") at.y -= STEPS_UP;
-  if (leans) {
-    at.x =
-      box.right - (downToEyes(shape) - SHAPES[shape].height - eyeY) * scale;
-    at.y = box.top + (head[1] - eyeX) * scale;
+  if (pose === "peek") at.y = box.top + (height + eyeY) * scale;
+  // How far it is turned.
+  const turn = pose !== "lean" ? 0 : fromLeft ? Math.PI / 2 : -Math.PI / 2;
+  if (turn) {
+    const inside = (downToEyes(shape) - height - eyeY) * scale;
+    at.x = fromLeft ? box.left + inside : box.right - inside;
+    at.y = box.top + (fromLeft ? eyeX - head[0] : head[1] - eyeX) * scale;
   }
   // One that hangs never keeps quite still, and hair is not all in the table.
   const spare = pose === "hang" || shape === "hairy" ? 4 : 0;
   return {
     ...at,
     reach: (angle) => {
-      const turned = leans ? angle + Math.PI / 2 : angle;
-      const step = Math.round(turned / (Math.PI / 12));
+      const step = Math.round((angle - turn) / (Math.PI / 12));
       return reach[((step % 24) + 24) % 24] * scale + spare;
     },
   };

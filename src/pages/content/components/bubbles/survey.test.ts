@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Box } from "./bubbleShape";
-import { measureSentence, survey } from "./survey";
+import { ledgeLine, measureSentence, survey } from "./survey";
 
 // jsdom has no layout. An element says itself where it is, "left top right
 // bottom", and its text fills it.
@@ -105,6 +105,64 @@ describe("survey", () => {
     `);
     expect(lefts(controls)).toEqual([1]);
     expect(words).toEqual([]);
+  });
+});
+
+describe("the ledges", () => {
+  const LINE = "1px solid black";
+  const ledges = (html: string) =>
+    look(html).ledges.map((ledge) => {
+      const { left, top } = ledgeLine(ledge);
+      return [left, top];
+    });
+
+  it("are the tops of boxes and pictures, and the rules under headings", () => {
+    expect(
+      ledges(`
+        <div at="1 100 300 300" style="border: ${LINE}"></div>
+        <div at="2 100 300 300" style="background-color: gray"></div>
+        <img at="3 100 300 300" />
+        <h2 at="4 100 900 140" style="border-bottom: ${LINE}">Heading</h2>
+        <footer at="5 100 900 140" style="border-top: ${LINE}"></footer>
+      `)
+    ).toEqual([
+      [1, 100],
+      [2, 100],
+      [3, 100],
+      [4, 139],
+      [5, 100],
+    ]);
+  });
+
+  it("are neither badges and short rules nor half of the page", () => {
+    expect(
+      ledges(`
+        <b at="1 100 60 120" style="border: ${LINE}"></b>
+        <main at="2 100 900 480" style="background-color: gray"></main>
+        <h3 at="3 100 200 140" style="border-bottom: ${LINE}"></h3>
+        <button at="4 100 300 300" style="border: ${LINE}"></button>
+      `)
+    ).toEqual([]);
+  });
+
+  it("show from one end to the other", () => {
+    expect(
+      ledges(`
+        <div at="0 0 200 400" style="overflow: hidden">
+          <div at="1 100 300 300" style="border: ${LINE}"></div>
+        </div>
+      `)
+    ).toEqual([]);
+  });
+
+  it("are under the caption of a table", () => {
+    expect(
+      ledges(`
+        <table at="1 100 300 400" style="border: ${LINE}">
+          <caption at="1 100 300 130">Sourdough</caption>
+        </table>
+      `)
+    ).toEqual([[1, 130]]);
   });
 });
 

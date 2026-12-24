@@ -1,10 +1,12 @@
 import { around, shift, touch } from "./boxes";
 import { Bars } from "./bars";
+import type { BubblePlace } from "./bubblePlacement";
 import type { Box } from "./bubbleShape";
+import type { BubbleSize } from "./bubbleSize";
 import { creatureFor } from "./creatureShapes";
 import type { Crowd } from "./groups";
 import { isOnDark } from "./highlights";
-import { type Crew, MOST_DRAWN, moveCrew } from "./crew";
+import { type Crew, MOST_DRAWN, moveCrew, type Slot } from "./crew";
 import {
   isStillFree,
   placeCrew,
@@ -13,6 +15,7 @@ import {
   snoreAt,
   type Surroundings,
 } from "./placement";
+import { Corner } from "./corner";
 import { ScrollFrames } from "./scrollFrame";
 import { lookAround, Speech } from "./speech";
 import {
@@ -22,7 +25,8 @@ import {
   type Spot,
   Spots,
 } from "./spots";
-import { measureSentence, paperUnder } from "./survey";
+import { ledgeLine, measureSentence, paperUnder } from "./survey";
+import { Visitors } from "./visitors";
 
 const REST_MS = 150; // without scrolling, before one begins to speak
 const LATEST_MS = 120; // for work that finds no idle time
@@ -38,8 +42,10 @@ export class Director {
   private readonly spots = new Spots();
   private readonly frames: ScrollFrames;
   private readonly bars = new Bars();
+  private readonly corner = new Corner(this.bars);
+  private readonly visitors: Visitors;
   private readonly elements = new Map<string, HTMLElement>();
-  private readonly outlines = new Map<string, string>(); // of the sentences
+  private readonly outlines = new Map<string, string>(); // of what they are at
   private readonly unchecked = new Set<string>();
   private readonly folded = new Set<string>(); // sentences out of sight
   private readonly resizes = new ResizeObserver(() => this.follow());
@@ -51,10 +57,11 @@ export class Director {
 
   constructor(
     root: ShadowRoot,
-    private readonly onChange: (drawn: Spot[]) => void
+    private readonly onChange: (drawn: Spot[], keeper?: Slot) => void
   ) {
     this.frames = new ScrollFrames(root);
     this.speech = new Speech(root, this.spots, this.bars);
+    this.visitors = new Visitors(this.spots, this.speech);
     document.addEventListener("scroll", this.onScroll, {
       capture: true, // for the elements that scroll
       passive: true,
@@ -74,12 +81,14 @@ export class Director {
 
   /** After every pass over the page (layer.tsx), also with the same crowds. */
   update(crowds: Crowd[]): void {
+    // Those without a sentence are on the page itself (visitors.ts).
     this.spots.update(crowds, ({ range }) =>
-      this.frames.around(range.startContainer.parentElement!)
+      this.frames.around(range && range.startContainer.parentElement)
     );
+    this.visitors.lookAgain();
     this.frames.keepOnly(new Set(this.spots.all().map(({ frame }) => frame)));
     for (const { id } of crowds) this.unchecked.add(id);
-    this.watch(crowds);
+    this.watch();
     this.bars.find();
     this.follow();
     this.requestWork();
@@ -96,18 +105,50 @@ export class Director {
   emit(): void {
     if (!this.spots.isChanged) return;
     this.spots.isChanged = false;
+    this.onChange(this.drawn(), this.corner.slot);
+  }
+
+  private drawn(): Spot[] {
     const { drawn } = this.spots;
-    this.onChange(this.spots.all().filter(({ crowd }) => drawn.has(crowd.id)));
+    return this.spots.all().filter(({ crowd }) => drawn.has(crowd.id));
+  }
+
+  // ---- what the keeper asks for ----
+
+  wakeAll(): void {
+    this.speech.wakeAll();
+    this.emit();
+    this.requestWork();
+  }
+
+  quietAll(): void {
+    this.speech.quietAll();
+    this.emit();
+  }
+
+  /** Whoever is under its bubble steps aside until it is closed. */
+  openKeeper(size: BubbleSize, isAsked: boolean): BubblePlace | null {
+    const taken = this.drawn().flatMap((spot) =>
+      this.spots.boxesOf(spot, { withBubbles: true })
+    );
+    const place = this.corner.open(size, taken, isAsked);
+    this.keepUp();
+    return place;
+  }
+
+  closeKeeper(): void {
+    this.corner.close();
+    this.keepUp();
   }
 
   // ---- keeping up with the page ----
 
   /** All elements around the sentences: one of them grows when the page does. */
-  private watch(crowds: Crowd[]): void {
+  private watch(): void {
     this.resizes.disconnect();
     const watched = new Set<Element>();
-    for (const { range } of crowds) {
-      let element = range.startContainer.parentElement;
+    for (const spot of this.spots.all()) {
+      let element = elementOf(spot);
       while (element && !watched.has(element)) {
         watched.add(element);
         this.resizes.observe(element);
@@ -140,6 +181,8 @@ export class Director {
   private rearrange(): void {
     this.isResized = false;
     this.follow();
+    this.visitors.lookAgain();
+    this.moveKeeper();
     for (const spot of this.spots.all()) {
       this.unchecked.add(spot.crowd.id);
       if (spot.crew && this.spots.isWithin(spot, 0)) this.place(spot);
@@ -150,13 +193,16 @@ export class Director {
   /** Puts everyone back to their sentences, before the next frame is drawn. */
   private follow(): void {
     this.frames.sync();
-    for (const { crowd, frame } of this.spots.all()) {
+    for (const { crowd, ledge, frame } of this.spots.all()) {
       const { id, range } = crowd;
-      const lines = [...range.getClientRects()].filter((r) => r.width > 0.5);
+      const lines = range
+        ? [...range.getClientRects()].filter((r) => r.width > 0.5)
+        : ledge
+        ? [ledgeLine(ledge)]
+        : [];
       if (lines.length === 0) continue;
       const [first, last] = [lines[0], lines[lines.length - 1]];
-      const { x, y } = frame.origin;
-      this.spots.corners.set(id, { x: first.left - x, y: first.top - y });
+      this.spots.setCorner(id, first, frame);
       this.move(id);
 
       const outline = [last.right - first.left, last.bottom - first.top];
@@ -185,6 +231,7 @@ export class Director {
       if (this.isWaiting(spot)) this.requestWork();
       if (this.isDrawn(spot)) this.stepAside(spot);
     }
+    if (this.visitors.areLooking()) this.requestWork();
     this.emit();
   }
 
@@ -249,7 +296,13 @@ export class Director {
     if (next) {
       this.place(next);
       this.requestWork();
+    } else if (this.visitors.areLooking()) {
+      const found = this.visitors.findLedges();
+      for (const { crowd } of found) this.unchecked.add(crowd.id);
+      if (found.length > 0) this.watch();
+      this.requestWork();
     } else {
+      this.moveKeeper();
       const pause = this.speech.open();
       if (pause !== undefined) {
         clearTimeout(this.restTimer);
@@ -261,7 +314,9 @@ export class Director {
 
   /** For a place, which it should have before the reader gets there. */
   private isWaiting(spot: Spot): boolean {
-    return this.unchecked.has(spot.crowd.id) && this.spots.isWithin(spot, 1);
+    const { crowd, ledge } = spot;
+    if (!this.unchecked.has(crowd.id) || !(crowd.range || ledge)) return false;
+    return this.spots.isWithin(spot, 1);
   }
 
   /** The one closest to the middle of the window. */
@@ -274,11 +329,15 @@ export class Director {
       .sort((a, b) => distance(a) - distance(b))[0];
   }
 
+  private moveKeeper(): void {
+    if (this.corner.update()) this.spots.isChanged = true;
+  }
+
   private place(spot: Spot): void {
     const { crowd, frame } = spot;
     const { id, range } = crowd;
     this.unchecked.delete(id);
-    if (!measureSentence(range)) {
+    if (range && !measureSentence(range)) {
       this.folded.add(id);
       this.spots.change(id, { crew: null });
       return;
@@ -294,8 +353,8 @@ export class Director {
       rest,
       isInRow,
       snore: crew ? snoreAt(crew, near, frame.bounds) : undefined,
-      isDark: isOnDark(range),
-      paper: paperUnder(range),
+      isDark: isOnDark(elementOf(spot)!),
+      paper: paperUnder(elementOf(spot)!),
     });
     this.speech.settle(id, near, crew === old);
   }
@@ -303,6 +362,10 @@ export class Director {
   /** Whoever has a place keeps it as long as nothing is in the way there. */
   private findPlace(spot: Spot, old: Crew | null, near: Surroundings) {
     const { range, comments } = spot.crowd;
+    if (!range) {
+      const crew = this.visitors.findPlace(spot, old, near);
+      return { crew, rest: null, isInRow: false };
+    }
     const sceneOf = (sentence: Sentence): Scene => ({
       sentence,
       near,
@@ -327,4 +390,9 @@ export class Director {
     }
     return { crew: null, rest: null, isInRow: false };
   }
+}
+
+/** What a spot moves with. Null for one that has no ledge yet. */
+function elementOf({ crowd: { range }, ledge }: Spot): Element | null {
+  return range ? range.startContainer.parentElement : ledge?.element ?? null;
 }

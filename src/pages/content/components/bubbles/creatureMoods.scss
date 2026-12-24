@@ -205,12 +205,23 @@
   --up: -7px;
 }
 
+// The keeper woke everyone up. By another name, for they jump again when they
+// begin to speak.
+.roused {
+  --up: -12px;
+
+  .hop {
+    animation: rouse 0.42s linear;
+  }
+}
+
 // Nothing to jump from, so it swings.
-.hang:is(.startled, .speaking) .hop {
+.hang:is(.startled, .speaking) .hop,
+.roused .hang .hop {
   animation: swing 0.88s linear;
 }
 
-@keyframes hop {
+@mixin jump {
   from {
     animation-timing-function: ease-out;
   }
@@ -226,6 +237,14 @@
     transform: scale(1.07, 0.9);
     animation-timing-function: ease-out;
   }
+}
+
+@keyframes hop {
+  @include jump;
+}
+
+@keyframes rouse {
+  @include jump;
 }
 
 @keyframes swing {
