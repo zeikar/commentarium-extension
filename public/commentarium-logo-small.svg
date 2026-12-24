@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 130 130" stroke-linejoin="round">
+  <!-- For less than 48px. The same as commentarium-logo.svg with fatter lines. -->
+  <path d="M64 11C98 11 119 29 119 54C119 80 97 97 65 97C60 97 55 96.6 51 96C44 106 33 114 19 117C25 108 27 99 26 88C15 80 9 68 9 54C9 29 30 11 64 11Z" fill="#fff" stroke="#fff" stroke-width="19"/>
+  <path d="M64 11C98 11 119 29 119 54C119 80 97 97 65 97C60 97 55 96.6 51 96C44 106 33 114 19 117C25 108 27 99 26 88C15 80 9 68 9 54C9 29 30 11 64 11Z" fill="#ff4c9f" stroke="#141210" stroke-width="9"/>
+  <circle cx="49" cy="52" r="25.85" fill="#fff" stroke="#141210" stroke-width="9"/>
+  <circle cx="42.2" cy="55.17" r="11.37" fill="#141210"/>
+  <circle cx="90" cy="58" r="16.5" fill="#fff" stroke="#141210" stroke-width="9"/>
+  <circle cx="86.35" cy="59.71" r="7.26" fill="#141210"/>
+</svg>

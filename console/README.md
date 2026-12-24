@@ -35,6 +35,7 @@ Credits for the screenshots: photos by Agelaia (CC BY 4.0) and H. Osadnik (CC BY
 
 | Slot | File | Size |
 |---|---|---|
+| Store icon | [commentarium-logo-128.png](../public/commentarium-logo-128.png), the one in the zip | 128x128 |
 | Screenshot 1 | [screenshot-1-creatures.png](screenshot-1-creatures.png) | 1280x800 |
 | Screenshot 2 | [screenshot-2-select.png](screenshot-2-select.png) | 1280x800 |
 | Screenshot 3 | [screenshot-3-yours.png](screenshot-3-yours.png) | 1280x800 |
@@ -60,6 +61,22 @@ tile() {
 }
 tile small-promo-tile 440 280
 tile marquee-promo-tile 1400 560
+```
+
+The icon is drawn in [commentarium-logo.svg](../public/commentarium-logo.svg), and with fatter lines for small sizes in [commentarium-logo-small.svg](../public/commentarium-logo-small.svg). The website has copies of it. To render it after a change, in `public/`:
+
+```bash
+icon() {
+  local page="$(mktemp -d)"
+  echo "<style>body{margin:0}img{display:block;width:1024px}</style><img src='file://$PWD/$1.svg'>" > "$page/icon.html"
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --user-data-dir="$page/profile" \
+    --hide-scrollbars --default-background-color=00000000 --window-size=1024,1024 --screenshot="$page/icon.png" "file://$page/icon.html"
+  magick "$page/icon.png" -resize $2x$2 -strip PNG32:$3.png
+}
+icon commentarium-logo-small 32 commentarium-logo-32
+icon commentarium-logo 48 commentarium-logo-48
+icon commentarium-logo 128 commentarium-logo-128
+icon commentarium-logo 800 commentarium-logo
 ```
 
 ## Privacy disclosures
