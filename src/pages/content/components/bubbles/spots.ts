@@ -3,7 +3,7 @@ import { shared, shift } from "./boxes";
 import type { BubblePlace } from "./bubblePlacement";
 import type { Box, BubbleContent, Point } from "./bubbleShape";
 import { creatureFor } from "./creatureShapes";
-import type { Crowd } from "./groups";
+import { type Crowd, isNew } from "./groups";
 import { type Crew, recast } from "./crew";
 import type { ScrollFrame } from "./scrollFrame";
 import type { Ledge } from "./survey";
@@ -144,18 +144,26 @@ export class Spots {
     return y > -innerHeight * windows - 100 && y < innerHeight * (windows + 1);
   }
 
-  /** What the other crowds stand on, and what their bubbles lie on. */
+  /**
+   * Whom a crowd has to mind. Nobody minds what the reader has just posted, or
+   * the page would see it from what the others do.
+   */
+  private neighbors(spot: Spot): Spot[] {
+    return this.all().filter(
+      ({ crowd }) =>
+        crowd.id !== spot.crowd.id && (isNew(spot.crowd) || !isNew(crowd))
+    );
+  }
+
+  /** What the other crowds stand on, or also what their bubbles lie on. */
   takenFrom(
     spot: Spot,
     { withBubbles = false, ofPosted = false } // only by the reader's own
   ): Box[] {
-    return this.all().flatMap((other) => {
-      const isOther = other.crowd.id !== spot.crowd.id;
-      if (!isOther || other.frame !== spot.frame) return [];
-      const { comments } = other.crowd;
-      if (ofPosted && !comments.some(({ isPosted }) => isPosted)) return [];
-      return this.boxesOf(other, { withBubbles });
-    });
+    return this.neighbors(spot)
+      .filter(({ crowd }) => !ofPosted || isNew(crowd))
+      .filter(({ frame }) => frame === spot.frame)
+      .flatMap((other) => this.boxesOf(other, { withBubbles }));
   }
 
   /** What it stands on, in the window. */
@@ -172,7 +180,7 @@ export class Spots {
   /** How the crowd above it holds on to its sentence. */
   poseAbove(spot: Spot) {
     const { y } = this.corner(spot);
-    const [above] = this.all()
+    const [above] = this.neighbors(spot)
       .filter((other) => other.crew && this.corner(other).y < y)
       .sort((a, b) => this.corner(b).y - this.corner(a).y);
     return above?.crew?.slots[0].pose;

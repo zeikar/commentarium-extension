@@ -26,6 +26,12 @@ export class ScrollFrame {
     this.content.className = "content";
     if (!element || !parent) {
       this.content.classList.add("page");
+      // Not in the style sheet. The page can take that away, by moving the root
+      // into another document and back, and could then measure who is in here.
+      Object.assign(this.content.style, {
+        position: "absolute",
+        overflow: "clip",
+      });
       this.isFixed = false;
       root.append(this.content);
       return;

@@ -16,9 +16,16 @@ import {
 } from "./fakePage";
 import { setOnEverywhere } from "./settings";
 import { shadowRoot } from "./shadowHost";
+import { isTrustedEvent } from "./trusted";
+
+// The real guard unless a test replaces it.
+vi.mock("./trusted", { spy: true });
 
 beforeEach(fakeLayout);
-afterEach(removePage);
+afterEach(() => {
+  removePage();
+  vi.mocked(isTrustedEvent).mockReset();
+});
 
 describe("who is there", () => {
   it("draws a creature for every sentence that is on the page", async () => {
@@ -197,6 +204,10 @@ describe("the pointer", () => {
   it("goes through everything while the reader drags it over the page", async () => {
     await openPage();
     const { host } = shadowRoot;
+    // A script would find out whether there is anything.
+    fireEvent.pointerDown(document.body);
+    expect(host).not.toHaveAttribute("inert");
+    vi.mocked(isTrustedEvent).mockReturnValue(true);
     fireEvent.pointerDown(document.body);
     expect(host).toHaveAttribute("inert");
     fireEvent.pointerUp(document.body);

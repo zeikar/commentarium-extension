@@ -18,46 +18,59 @@ const [LARGEST_FIRST, LARGEST] = [1.8, 1.5];
  * so each looks over some ledge near the reader: a box, a picture or a line.
  */
 export class Visitors {
-  private lookedAt?: number; // how far the page was scrolled
+  // How far the page was scrolled when these crowds did not find a ledge.
+  private readonly lookedAt = new Map<string, number>();
 
   constructor(private readonly spots: Spots, private readonly speech: Speech) {}
 
   /** The page has changed, and there may be other ledges. */
   lookAgain(): void {
-    this.lookedAt = undefined;
+    this.lookedAt.clear();
   }
 
   /** Whether some have no ledge, and may find one where the page is now. */
   areLooking(): boolean {
+    return this.looking().length > 0;
+  }
+
+  private looking(): Spot[] {
     const { scrollY, innerHeight } = window;
-    const isKnown =
-      this.lookedAt !== undefined &&
-      Math.abs(scrollY - this.lookedAt) < innerHeight / 2;
-    return !isKnown && this.homeless().length > 0;
+    return this.all().filter(({ crew, crowd: { id } }) => {
+      const lookedAt = this.lookedAt.get(id) ?? Infinity;
+      return !crew && Math.abs(scrollY - lookedAt) >= innerHeight / 2;
+    });
   }
 
   /** In the window and the one below it. Returns who has found one. */
   findLedges(): Spot[] {
-    this.lookedAt = window.scrollY;
-    const looking = this.homeless();
+    const looking = this.looking();
+    for (const { crowd } of looking) this.lookedAt.set(crowd.id, scrollY);
     const near = survey(document.body, {
       left: 0,
       top: -HEADROOM,
       right: document.documentElement.clientWidth,
       bottom: window.innerHeight * 2 + HEADROOM,
     });
-    const found: Spot[] = [];
     const ledges = near.ledges
       .map((ledge) => ({ ledge, line: ledgeLine(ledge) }))
       .filter(({ line }) => line.top > 0)
       .sort((a, b) => a.line.top - b.line.top);
-    for (const { ledge, line } of ledges) {
-      if (looking.length === 0) break;
-      const mayBeHere = isNew(looking[0].crowd) || !this.isCrowded(line);
-      if (!mayBeHere || !this.settle(looking[0], ledge, near)) continue;
-      found.push(looking.shift()!);
-    }
-    return found;
+    const settleAll = (looking: Spot[]) => {
+      const found: Spot[] = [];
+      for (const { ledge, line } of ledges) {
+        const spot = looking[found.length];
+        if (!spot) break;
+        const mayBeHere = isNew(spot.crowd) || !this.isCrowded(line);
+        if (mayBeHere && this.settle(spot, ledge, near)) found.push(spot);
+      }
+      return found;
+    };
+    // The reader's own should be seen without scrolling, so they begin at the
+    // top again. By themselves, for they take no ledge away from the others.
+    return [
+      ...settleAll(looking.filter(({ crowd }) => !isNew(crowd))),
+      ...settleAll(looking.filter(({ crowd }) => isNew(crowd))),
+    ];
   }
 
   /** Its place over the ledge it has, or another one there. */
@@ -99,15 +112,11 @@ export class Visitors {
 
   private isCrowded({ top }: Box): boolean {
     return this.all().some(
-      (spot) => spot.crew && Math.abs(this.spots.corner(spot).y - top) < APART
+      (spot) =>
+        spot.crew &&
+        !isNew(spot.crowd) &&
+        Math.abs(this.spots.corner(spot).y - top) < APART
     );
-  }
-
-  /** The reader's new ones first, who should be seen without scrolling. */
-  private homeless(): Spot[] {
-    return this.all()
-      .filter(({ crew }) => !crew)
-      .sort((a, b) => Number(isNew(b.crowd)) - Number(isNew(a.crowd)));
   }
 
   private all(): Spot[] {

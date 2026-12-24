@@ -8,11 +8,11 @@ import { letDragsThrough } from "./drag";
 import { followPointer } from "./gaze";
 import type { Crowd } from "./groups";
 import Keeper from "./keeper";
-import { shadowRoot, undoZoom } from "./shadowHost";
+import { shadowRoot } from "./shadowHost";
 import { heard, type Spot } from "./spots";
 
 export interface StageProps {
-  crowds: Crowd[]; // a new list after every pass over the page
+  crowds: Crowd[]; // new ones after every pass over the page
   commentCount: number; // of other people, also those that have no creature
   openCount: number; // crowds that begin to speak without being asked
   quiet: boolean;
@@ -49,14 +49,12 @@ export default function Stage({
   }, []);
 
   useEffect(() => {
-    if (!director.current) return;
-    undoZoom();
-    const { speech } = director.current;
+    const { speech } = director.current!;
     speech.quiet = quiet;
     speech.openers = crowds.slice(0, openCount).map(({ id }) => id);
     // With one the page would know that its visitor wrote the only comment.
-    director.current.hasKeeper = commentCount > 0;
-    director.current.update(crowds);
+    director.current!.hasKeeper = commentCount > 0;
+    director.current!.update(crowds);
   }, [crowds, commentCount, openCount, quiet]);
 
   useEffect(() => followPointer(shadowRoot), []);
@@ -109,6 +107,6 @@ function wordsAskedFor(spots: Spot[]): string {
     .filter(({ say }) => say?.isAsked)
     .sort((a, b) => b.say!.turn - a.say!.turn);
   const comment = latest?.say?.who !== "all" && latest && heard(latest);
-  // Of the reader's own nothing is where the page could find it (inert.ts).
+  // Nothing of the reader's own is where the page could find it (crowd.tsx).
   return comment && !comment.isPosted ? comment.text : "";
 }

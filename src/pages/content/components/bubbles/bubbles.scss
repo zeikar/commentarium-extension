@@ -44,8 +44,8 @@ $voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold", system-ui,
   left: 0;
 }
 
-// The page must not grow when a bubble pops up at its edge.
-.page,
+// The same for the page itself, which must not grow when a bubble pops up at its
+// edge, is in scrollFrame.ts.
 .scroll-frame {
   overflow: clip;
 }

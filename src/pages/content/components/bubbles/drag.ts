@@ -1,4 +1,5 @@
 import { host } from "./shadowHost";
+import { isTrustedEvent } from "./trusted";
 
 // After a context menu some systems don't tell when the button is let go.
 const PRESSES = ["pointerdown", "pointerup", "pointercancel", "contextmenu"];
@@ -11,7 +12,9 @@ const EARLY = { capture: true, passive: true };
  * the DOM.
  */
 export function letDragsThrough(): () => void {
-  const onPress = ({ type, target }: Event) => {
+  const onPress = (event: Event) => {
+    const { type, target } = event;
+    if (!isTrustedEvent(event)) return;
     host.toggleAttribute("inert", type === "pointerdown" && target !== host);
   };
   for (const type of PRESSES) document.addEventListener(type, onPress, EARLY);

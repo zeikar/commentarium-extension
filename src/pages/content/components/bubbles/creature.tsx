@@ -22,7 +22,6 @@ import {
   SHAPES,
   type ShapeName,
 } from "./creatureShapes";
-import { INERT } from "./inert";
 
 /**
  * Asleep, it opens one eye for the pointer or the focus. "startled" is over
@@ -44,7 +43,6 @@ interface CreatureProps {
   isCovered?: boolean; // by something it must not be seen on
   isBlank?: boolean; // of a comment that nobody has written yet
   fromLeft?: boolean; // where it leans in from, instead of the right
-  isInert?: boolean;
   onClick: () => void;
   children?: ReactNode; // what belongs to the button besides the creature
 }
@@ -64,7 +62,6 @@ export default function Creature({
   isCovered,
   isBlank,
   fromLeft = false,
-  isInert,
   onClick,
   children,
 }: CreatureProps) {
@@ -96,7 +93,6 @@ export default function Creature({
       aria-label={label}
       aria-expanded={isExpanded}
       onClick={onClick}
-      {...(isInert && INERT)}
     >
       {/* One box per kind of movement, or they fight over one transform. */}
       <span

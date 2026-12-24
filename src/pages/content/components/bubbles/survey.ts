@@ -14,7 +14,7 @@ interface Surveyed extends Surroundings {
   ledges: Ledge[];
 }
 
-const CONTROLS = [
+export const CONTROLS = [
   "button, input, select, textarea, [role='button']",
   "[contenteditable]:not([contenteditable='false' i])",
   "video, audio, iframe, object, embed, canvas",

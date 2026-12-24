@@ -64,9 +64,14 @@ export default function BubbleLayer({
 }: BubbleLayerProps) {
   const { comments, config, addPosted } = usePageBubbles(pageUrl, on);
   const crowds = useCrowds(comments, config?.cornerCount ?? 0);
-  // The page can tell when it is loaded. So that is not when its visitor has
-  // written the first comment, but before they do.
-  const Stage = useLazy(loadStage, comments.length > 0 || (on && isPanelOpen));
+  // The page can tell when there is a stage. So one comes not with the first
+  // comment that its visitor writes, but with the panel, and then it stays.
+  const [openedOn, setOpenedOn] = useState("");
+  if (isPanelOpen && openedOn !== pageUrl) setOpenedOn(pageUrl);
+  const Stage = useLazy(
+    loadStage,
+    on && (comments.length > 0 || openedOn === pageUrl)
+  );
   const [quote, forgetQuote] = useSelectedQuote(
     config?.selectionEnabled ? config.quoteMaxLength : 0
   );
@@ -84,6 +89,7 @@ export default function BubbleLayer({
     <>
       {Stage && config && crowds && (
         <Stage
+          key={pageUrl}
           crowds={crowds}
           commentCount={comments.filter(({ isPosted }) => !isPosted).length}
           openCount={config.openCount}
@@ -126,9 +132,11 @@ function useLazy<Props>(
   return isNeeded ? Loaded : null;
 }
 
+const NOBODY: Crowd[] = [];
+
 /**
  * Finds the quoted sentences and marks them, again whenever the page changes.
- * Null before the first time.
+ * Null before the first time, if there is anything to find.
  */
 function useCrowds(
   comments: PageComment[],
@@ -153,10 +161,19 @@ function useCrowds(
     }, Math.max(PASS_DELAY_MS, PASS_REST_FACTOR * lastPassMs.current));
   }, []);
 
+  const theirs = comments.filter(({ isPosted }) => !isPosted).length;
   useEffect(() => {
     latest.current = { comments, cornerCount };
-    if (comments.length > 0) requestPass();
-  }, [comments, cornerCount, requestPass]);
+    if (theirs === comments.length) {
+      if (theirs > 0) requestPass();
+      return;
+    }
+    // The reader has posted something. No pass for that: the page can see the
+    // marks and the creatures of the others, and must not find any change.
+    if (pendingPass.current) return;
+    const posted = findCrowds(comments.slice(theirs), 0);
+    setCrowds((all) => [...(all ?? []).filter((c) => !isNew(c)), ...posted]);
+  }, [comments, theirs, cornerCount, requestPass]);
 
   // Most pages have no comments. They are not watched and never scanned.
   const hasComments = comments.length > 0;
@@ -184,7 +201,7 @@ function useCrowds(
   }, [hasComments, requestPass]);
 
   // Every page begins without any, so these are never those of the one before.
-  return hasComments ? crowds : null;
+  return hasComments && (crowds || theirs > 0) ? crowds : NOBODY;
 }
 
 function markSentences(crowds: Crowd[]): void {

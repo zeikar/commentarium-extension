@@ -1,5 +1,6 @@
 import {
   type CSSProperties,
+  type HTMLAttributes,
   memo,
   useEffect,
   useId,
@@ -14,7 +15,6 @@ import { creatureFor } from "./creatureShapes";
 import type { Director } from "./director";
 import { FRONT, headOf, type Slot } from "./crew";
 import { isNew } from "./groups";
-import { INERT } from "./inert";
 import { shadowRoot } from "./shadowHost";
 import {
   crewFor,
@@ -30,6 +30,13 @@ const OPENS_AFTER_MS = 190; // the words come right after the fright
 const STARTLED_MS = 500;
 const ENTRANCE_MS = 1000; // at most, for a crowd or a bubble
 const QUOTE_LENGTH = 60; // of a name for screen readers
+
+/**
+ * For what the reader has just posted. A page finds text in a closed root with
+ * window.find(), and whatever a click can hit with elementsFromPoint(), but
+ * nothing that is inert. This React has no such prop yet.
+ */
+const INERT = { inert: "" } as HTMLAttributes<HTMLElement>;
 
 interface CrowdViewProps {
   spot: Spot;
@@ -48,7 +55,6 @@ export default memo(function CrowdView({
   const { speech } = director;
   const { stroke, slots } = spot.crew ? crewFor(spot, say?.who ?? 0) : NO_CREW;
   const missing = comments.length - slots.length;
-  const isOwn = !!heard(spot)?.isPosted;
   const speaker = speakerOf(spot);
   const { isStartled, isOpen } = useFright(say);
 
@@ -118,8 +124,7 @@ export default memo(function CrowdView({
             isCovered={covered.slots[i]}
             look={lookAt(slots[i], slots[speaker])}
             snore={spot.snore?.slot === i ? spot.snore : undefined}
-            isInert={comments[who].isPosted}
-            onClick={() => act(() => speech.poke(id, isBehind ? "all" : who))}
+            onClick={() => director.poke(id, isBehind ? "all" : who)}
           />
         );
       })}
@@ -130,13 +135,12 @@ export default memo(function CrowdView({
           isCovered={covered.slots[slots.length - 1]}
           label={`Show all ${comments.length} comments`}
           isExpanded={say?.who === "all"}
-          onClick={() => act(() => speech.poke(id, "all"))}
+          onClick={() => director.poke(id, "all")}
         />
       )}
       {say?.place && isOpen && (
         <Bubble
           key={say.turn}
-          isInert={isOwn}
           isSettled={isOver(say.since)}
           content={say.content}
           place={say.place}
@@ -150,9 +154,7 @@ export default memo(function CrowdView({
                 }
               : undefined
           }
-          onShow={() =>
-            act(() => speech.speak(id, say.who, !("hush" in say.content)))
-          }
+          onShow={() => act(() => speech.show(id))}
           onClose={close}
           onOpenPanel={onOpenPanel}
         />
@@ -236,7 +238,7 @@ function Others(props: OthersProps) {
       aria-expanded={isExpanded}
       onClick={onClick}
     >
-      <span {...INERT}>+{count}</span>
+      +{count}
     </button>
   );
 }

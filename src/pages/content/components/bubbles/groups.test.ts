@@ -74,7 +74,7 @@ describe("findCrowds", () => {
     ]);
   });
 
-  it("always has a place for what the reader posted", () => {
+  it("always has a place for what the reader posted, apart from the others", () => {
     expect(
       crowds(
         comment("a", null),
@@ -84,13 +84,16 @@ describe("findCrowds", () => {
         posted("e", null),
         posted("f", "today")
       ).map(({ who }) => who)
-    ).toEqual(["d f", "a", "b", "e"]);
+    ).toEqual(["d", "a", "b", "f", "e"]);
   });
 });
 
-it("isNew: only a crowd in which every comment was just posted", () => {
+it("isNew: a crowd of what was just posted", () => {
   const isNewOn = (...comments: PageComment[]) =>
     findCrowds(comments, 2).map(isNew);
   expect(isNewOn(posted("a", "today"), posted("b", "today"))).toEqual([true]);
-  expect(isNewOn(comment("a", "today"), posted("b", "today"))).toEqual([false]);
+  expect(isNewOn(comment("a", "today"), posted("b", "today"))).toEqual([
+    false,
+    true,
+  ]);
 });

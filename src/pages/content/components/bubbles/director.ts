@@ -18,8 +18,9 @@ import { Corner } from "./corner";
 import { Covers } from "./covers";
 import { ScrollFrames } from "./scrollFrame";
 import { lookAround, regionOf, Speech } from "./speech";
+import { undoZoom } from "./shadowHost";
 import { elementOf, type Spot, Spots } from "./spots";
-import { ledgeLine, measureSentence, paperUnder } from "./survey";
+import { CONTROLS, ledgeLine, measureSentence, paperUnder } from "./survey";
 import { isTrustedEvent } from "./trusted";
 import { Visitors } from "./visitors";
 
@@ -60,6 +61,7 @@ export class Director {
 
   private readonly listening = new AbortController();
 
+  private isForPosted = false; // the last click
   private isResized = false;
   private frameRequest = 0;
   private idleRequest = 0;
@@ -79,7 +81,10 @@ export class Director {
     // Also for the elements that scroll.
     document.addEventListener("scroll", this.onScroll, early);
     window.addEventListener("resize", this.onResize, { signal });
-    document.addEventListener("click", this.onClick, early);
+    document.addEventListener("click", this.onClick, {
+      capture: true,
+      signal,
+    });
     for (const type of POPUP_EVENTS) {
       document.addEventListener(type, this.expectPopup, early);
     }
@@ -96,19 +101,28 @@ export class Director {
     this.frames.remove();
   }
 
-  /** After every pass over the page (layer.tsx), also with the same crowds. */
+  /**
+   * With new crowds after every pass over the page (layer.tsx). When the reader
+   * has only posted something the others are the same as before, and nothing
+   * happens to them, or the page could tell.
+   */
   update(crowds: Crowd[]): void {
+    const isKnown = (crowd: Crowd) => this.spots.get(crowd.id)?.crowd === crowd;
+    const changed = crowds.filter((crowd) => !isKnown(crowd));
+    const isPass = !crowds.some((crowd) => !isNew(crowd) && isKnown(crowd));
     // Those without a sentence are on the page itself (visitors.ts).
     this.spots.update(crowds, ({ range }) =>
       this.frames.around(range && range.startContainer.parentElement)
     );
-    this.visitors.lookAgain();
     this.frames.keepOnly(new Set(this.spots.all().map(({ frame }) => frame)));
-    for (const { id } of crowds) this.unchecked.add(id);
+    for (const { id } of changed) this.unchecked.add(id);
     this.watch();
-    this.bars.find();
+    if (isPass) {
+      this.visitors.lookAgain();
+      this.bars.find();
+      this.lookForPopups();
+    }
     this.follow();
-    this.lookForPopups();
     this.requestWork();
   }
 
@@ -146,9 +160,9 @@ export class Director {
 
   /** Whoever is under its bubble steps aside until it is closed. */
   openKeeper(size: BubbleSize, isAsked: boolean): BubblePlace | null {
-    const taken = this.drawn().flatMap((spot) =>
-      this.spots.boxesOf(spot, { withBubbles: true })
-    );
+    const taken = this.drawn()
+      .filter(({ crowd }) => !isNew(crowd))
+      .flatMap((spot) => this.spots.boxesOf(spot, { withBubbles: true }));
     const place = this.corner.open(size, taken, isAsked);
     this.keepUp();
     return place;
@@ -159,34 +173,74 @@ export class Director {
     this.keepUp();
   }
 
+  /** One of the others was clicked, unless a posted one stands in front. */
+  poke(id: string, who: number | "all"): void {
+    if (this.isForPosted) return;
+    this.speech.poke(id, who);
+    this.emit();
+  }
+
   /**
-   * The creatures of the reader's own comments let every click through to the
-   * page (inert.ts). A script that clicks everywhere must not find them either.
+   * What the reader has just posted is inert (crowd.tsx), so a click on it goes
+   * to what is behind it. A script that clicks everywhere must not find it
+   * either.
    */
   private readonly onClick = (event: MouseEvent) => {
-    const { clientX, clientY } = event;
-    for (const spot of this.drawn()) {
-      const { id, comments } = spot.crowd;
+    this.isForPosted = false;
+    const drawn = this.drawn();
+    const posted = drawn.filter(({ crowd }) => isNew(crowd));
+    if (posted.length === 0 || !isTrustedEvent(event)) return;
+    const { clientX: left, clientY: top } = event;
+    const isHit = (spot: Spot, box: Box) => {
       const { x, y } = this.spots.corner(spot);
-      const [left, top] = [clientX - x, clientY - y];
-      const at = { left, top, right: left, bottom: top };
-      const isHit = ({ box }: Slot, i: number) =>
-        comments[i].isPosted && touch(at, box);
-      const who = spot.crew ? spot.crew.slots.findIndex(isHit) : -1;
-      if (who !== -1 && isTrustedEvent(event)) this.speech.poke(id, who);
+      return touch({ left, top, right: left, bottom: top }, shift(box, x, y));
+    };
+    const speaks = (spot: Spot) => {
+      const { say, covered } = spot;
+      return !!say?.place && !covered.bubble && isHit(spot, say.place.box);
+    };
+    const speaking = posted.findLast(speaks);
+    if (speaking) this.pressBubble(speaking, event);
+    // Bubbles are in front of creatures.
+    else if (!drawn.some(speaks)) {
+      for (const spot of posted) {
+        const { crowd, crew, covered } = spot;
+        const who = crew?.slots.findIndex(
+          ({ box }, i) => !covered.slots[i] && isHit(spot, box)
+        );
+        if (who === undefined || who === -1) continue;
+        this.isForPosted = true;
+        this.speech.poke(crowd.id, who);
+      }
     }
     this.emit();
   };
 
+  private pressBubble({ crowd, say }: Spot, event: MouseEvent): void {
+    this.isForPosted = true;
+    if ("hush" in say!.content || say!.place!.size.cut) {
+      this.speech.show(crowd.id);
+    }
+    // The reader can't see a link there, which would lead them away. For any
+    // other click the page must not find out that something was in front.
+    if (!(event.target as Element).closest(`a, ${CONTROLS}`)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
   // ---- keeping up with the page ----
 
-  /** All elements around the sentences: one of them grows when the page does. */
+  /**
+   * All elements around the sentences: one of them grows when the page does. The
+   * outermost in any case, for only that one can zoom the page.
+   */
   private watch(): void {
     this.resizes.disconnect();
     this.moves.disconnect();
     const watched = new Set<Element>();
-    for (const spot of this.spots.all()) {
-      let element = elementOf(spot);
+    const { documentElement } = document;
+    for (const start of [documentElement, ...this.spots.all().map(elementOf)]) {
+      let element: Element | null = start;
       while (element && !watched.has(element)) {
         watched.add(element);
         this.resizes.observe(element);
@@ -231,6 +285,7 @@ export class Director {
 
   /** Puts everyone back to their sentences, before the next frame is drawn. */
   private follow(): void {
+    undoZoom();
     this.frames.fit();
     this.frames.sync();
     for (const { crowd, ledge, frame } of this.spots.all()) {
@@ -394,6 +449,12 @@ export class Director {
       paper: paperUnder(elementOf(spot)!),
     });
     this.speech.settle(id, near, crew === old);
+    // The others don't mind the reader's own, who may have to go now.
+    if (crew !== old && !isNew(crowd)) {
+      for (const other of this.spots.all()) {
+        if (isNew(other.crowd)) this.unchecked.add(other.crowd.id);
+      }
+    }
   }
 
   /** Whoever has a place keeps it as long as nothing is in the way there. */
@@ -418,18 +479,20 @@ export class Director {
       }
     }
     const found = this.findNewPlace(spot, around);
-    if (!comments.some(({ isPosted }) => isPosted)) return found;
+    if (!isNew(spot.crowd)) return found;
     // Whoever has just written something wants to see it there, and not under a
-    // sidebar. If need be the others look for another place.
+    // sidebar. If need be that is in front of someone else, who can't go away:
+    // the page would see it.
     const isGood = ({ crew }: typeof found) =>
       crew?.seen.every((box) => !around.columns.some((by) => touch(box, by)));
     if (isGood(found)) return found;
     const taken = this.spots.takenFrom(spot, { ofPosted: true });
     const instead = this.findNewPlace(spot, { ...around, taken });
-    if (!instead.crew || (found.crew && !isGood(instead))) return found;
-    for (const other of this.spots.all()) this.unchecked.add(other.crowd.id);
-    this.unchecked.delete(id);
-    return instead;
+    const { crew, isInRow } =
+      !instead.crew || (found.crew && !isGood(instead)) ? found : instead;
+    // It is never free there, but that is no reason to begin again.
+    const isSame = old && crew && isAt(old, crew);
+    return { crew: isSame ? old : crew, isInRow };
   }
 
   private findNewPlace({ crowd }: Spot, around: Omit<Scene, "sentence">) {
@@ -444,4 +507,9 @@ export class Director {
     }
     return { crew: null, isInRow: false };
   }
+}
+
+function isAt({ slots: [a] }: Crew, { slots: [b] }: Crew): boolean {
+  const isSame = (x: number, y: number) => Math.abs(x - y) < 1;
+  return isSame(a.box.left, b.box.left) && isSame(a.box.top, b.box.top);
 }

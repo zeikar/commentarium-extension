@@ -9,6 +9,7 @@ import {
 import type { Box, BubbleContent } from "./bubbleShape";
 import { type BubbleSize, bubbleSizes } from "./bubbleSize";
 import { headOf, moveCrew } from "./crew";
+import { isNew } from "./groups";
 import { type Surroundings, wordsAndControls } from "./placement";
 import { crewFor, inSight, type Say, type Spot, type Spots } from "./spots";
 import { ledgeLine, linesOf, survey } from "./survey";
@@ -70,6 +71,12 @@ export class Speech {
     else this.speak(id, who);
   }
 
+  /** What "…" or "more" stands for. */
+  show(id: string): void {
+    const { who, content } = this.spots.get(id)!.say!;
+    this.speak(id, who, !("hush" in content));
+  }
+
   sleep(id: string): void {
     this.opened.add(id);
     this.spots.change(id, { say: null });
@@ -107,7 +114,9 @@ export class Speech {
     isWhole: boolean
   ): BubblePlace | null {
     const near = lookAround(spot);
-    const creatures = this.spots.takenFrom(spot, { withBubbles: false });
+    // The reader's own may stand in front of others, with its bubble.
+    const ofPosted = isNew(spot.crowd);
+    const creatures = this.spots.takenFrom(spot, { ofPosted });
     const everything = this.spots.takenFrom(spot, { withBubbles: true });
     const content = contentOf(spot, who, isWhole);
     // A list can be at any of them.
@@ -142,7 +151,7 @@ export class Speech {
     return placeNext(
       {
         ...this.question(spot, who, content, lookAround(spot)),
-        solid: this.spots.takenFrom(spot, { withBubbles: false }),
+        solid: this.spots.takenFrom(spot, {}),
         strict: !before.covers,
         isAsked: true,
       },
@@ -174,8 +183,8 @@ export class Speech {
   }
 
   /**
-   * What the reader has just posted, and then the openers, or all when everyone
-   * is up.
+   * The openers, or all when everyone is up, and then what the reader has just
+   * posted. The others don't wait for that, or the page could tell.
    */
   private waiting(): { spot: Spot; posted?: number }[] {
     const all = this.spots.all();
@@ -192,10 +201,13 @@ export class Speech {
       if (!spot || this.opened.has(id)) return [];
       return spot.say?.place || spot.say?.isAsked ? [] : [{ spot }];
     });
-    return [...posted, ...others];
+    return [...others, ...posted];
   }
 
-  /** Beginning with those next to the keeper, who gave the sign. */
+  /**
+   * Beginning with those next to the keeper, who gave the sign. The reader's
+   * own come last, or the page would see a gap where one has its turn.
+   */
   private byCorner(): string[] {
     const distance = (spot: Spot) => {
       const { x, y } = this.spots.corner(spot);
@@ -204,6 +216,7 @@ export class Speech {
     return this.spots
       .all()
       .sort((a, b) => distance(a) - distance(b))
+      .sort((a, b) => Number(isNew(a.crowd)) - Number(isNew(b.crowd)))
       .map(({ crowd }) => crowd.id);
   }
 
@@ -220,18 +233,23 @@ export class Speech {
    * Never over a word. "…" where there is no room for more. One that the reader
    * has just posted is awake in any case, but in quiet it says nothing.
    */
-  private begin(spot: Spot, posted?: number): boolean {
-    const isNew = posted !== undefined;
-    if (isNew) this.greeted.add(spot.crowd.comments[posted].id);
+  private begin(spot: Spot, latest?: number): boolean {
+    const isPosted = latest !== undefined;
+    if (isPosted) this.greeted.add(spot.crowd.comments[latest].id);
     if (this.quiet) {
-      if (!spot.say) this.openEyes(spot, posted);
+      if (!spot.say) this.openEyes(spot, latest);
       return true;
     }
     const near = lookAround(spot);
     const solid = this.spots.takenFrom(spot, { withBubbles: true });
+    const posted = this.spots.takenFrom(spot, { ofPosted: true });
     const tryTo = (who: number, content: BubbleContent) => {
-      const question = this.question(spot, who, content, near);
-      const place = placeBubble({ ...question, solid, strict: true });
+      const question = {
+        ...this.question(spot, who, content, near),
+        strict: true,
+      };
+      let place = placeBubble({ ...question, solid });
+      if (isPosted) place ??= placeBubble({ ...question, solid: posted });
       if (!place) return false;
       this.opened.add(spot.crowd.id);
       this.say(spot, { who, isWhole: false, isAsked: false }, place, content);
@@ -240,8 +258,8 @@ export class Speech {
 
     // The first comment begins, or the last if there is only room at that end.
     const { length } = spot.crew!.slots;
-    const speakers = isNew
-      ? [posted]
+    const speakers = isPosted
+      ? [latest]
       : Array.from({ length }, (_, i) => (length - i) % length);
     if (speakers.some((who) => tryTo(who, contentOf(spot, who, false)))) {
       return true;
@@ -249,13 +267,13 @@ export class Speech {
     // There may be more room once it has scrolled further. But who was woken
     // up says something now, or at least has its eyes open.
     const share = this.spots.corner(spot).y / window.innerHeight;
-    const isUp = this.isEveryoneUp || isNew;
+    const isUp = this.isEveryoneUp || isPosted;
     if (isUp || (share > 0.15 && share < 0.85)) {
       if (tryTo(speakers[0], { hush: true })) return true;
     }
     if (isUp) {
       this.opened.add(spot.crowd.id);
-      if (!spot.say) this.openEyes(spot, posted);
+      if (!spot.say) this.openEyes(spot, latest);
     }
     return false;
   }
@@ -362,11 +380,12 @@ export class Speech {
     });
   }
 
-  /** Bubbles in the way of a new one go to sleep. */
+  /** Bubbles in the way of a new one go to sleep, but not for the reader's. */
   private makeRoomFor(spot: Spot, { box, covers }: BubblePlace): void {
     for (const other of this.spots.all()) {
       const place = other.say?.place;
       if (other.crowd.id === spot.crowd.id || !place) continue;
+      if (isNew(spot.crowd) && !isNew(other.crowd)) continue;
       const { x, y } = this.spots.corner(other);
       const isInTheWay = touch(shift(place.box, x, y), box);
       if (!isInTheWay && !(covers && place.covers)) continue;

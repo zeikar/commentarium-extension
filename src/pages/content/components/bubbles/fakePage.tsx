@@ -108,6 +108,7 @@ const postedRef = createRef<AddPosted>();
 
 interface PageProps {
   pageUrl?: string;
+  isPanelOpen?: boolean;
   onOpenPanel?: (anchor?: CommentAnchor) => void;
 }
 
@@ -214,8 +215,11 @@ export const crowds = () => [
 export const creatures = () => [
   ...shadowRoot.querySelectorAll<HTMLElement>(".spot .creature"),
 ];
+const isPosted = (crowd: Element) => crowd.hasAttribute("inert");
 export const crowdOn = (quote: string) =>
-  crowds().find((crowd) => crowd.ariaLabel?.includes(quote))!;
+  crowds().find((c) => c.ariaLabel?.includes(quote) && !isPosted(c))!;
+/** What the reader has just posted. */
+export const posted = () => crowds().filter(isPosted);
 
 /** Those of them that are not hidden under something of the page. */
 export const visible = (list: Element[]) =>
