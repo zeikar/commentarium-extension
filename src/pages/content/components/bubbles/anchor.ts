@@ -6,6 +6,9 @@ const MAX_PATH_LENGTH = 512;
 // Of the places with the same words. A page can have the same letter half a
 // million times, and it would stand still while all of them are compared.
 const MOST_LOOKED_AT = 5000;
+// Of the quote. V8 is quick only with less than 250 characters: a crafted one
+// took a tenth of a second on such a page, and there can be a hundred of them.
+const SEARCHED_LENGTH = 200;
 
 /** One text node's share of the index. */
 interface Run {
@@ -178,11 +181,13 @@ export function resolveAnchor(
   const { exact, path } = anchor;
   let best: number[] = [];
   let bestScore = -1;
+  const searched = exact.slice(0, SEARCHED_LENGTH);
   for (
-    let start = text.indexOf(exact), i = 0;
+    let start = text.indexOf(searched), i = 0;
     start !== -1 && i < MOST_LOOKED_AT;
-    start = text.indexOf(exact, start + 1), i++
+    start = text.indexOf(searched, start + 1), i++
   ) {
+    if (!text.startsWith(exact, start)) continue;
     const score = contextScore(text, start, anchor);
     if (score > bestScore) {
       best = [];

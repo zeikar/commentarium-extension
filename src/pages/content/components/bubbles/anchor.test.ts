@@ -294,6 +294,27 @@ describe("resolveAnchor", () => {
     indexOf.mockRestore();
   });
 
+  it("finds nothing quickly either, whatever the quote", () => {
+    document.body.innerHTML = `<p>${"a".repeat(1_000_000)}</p>`;
+    const index = buildTextIndex();
+    // V8 took 0.1 s for each of them.
+    const exact = `${"a".repeat(20)}b${"a".repeat(279)}`;
+    const startedAt = performance.now();
+    for (let i = 0; i < 30; i++) {
+      const anchor = { exact, prefix: "", suffix: "", path: "" };
+      expect(resolveAnchor(anchor, index)).toBeNull();
+    }
+    expect(performance.now() - startedAt).toBeLessThan(500);
+  });
+
+  it("compares also what is far behind in a long quote", () => {
+    const start = "It rains. ".repeat(25);
+    document.body.innerHTML = `<p>${start}Not today.</p><p>${start}Today.</p>`;
+    const exact = `${start}Today.`;
+    const anchor = { exact, prefix: "", suffix: "", path: "" };
+    expect(String(resolveAnchor(anchor, buildTextIndex()))).toBe(exact);
+  });
+
   it("finds a quote that spans elements", () => {
     document.body.innerHTML =
       "<p>One <b>bold claim</b> here.</p>\n<p>Another one.</p>";
