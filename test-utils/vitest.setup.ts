@@ -34,11 +34,17 @@ class HighlightStub extends Set<AbstractRange> {
 (globalThis as unknown as { Highlight: unknown }).Highlight = HighlightStub;
 (CSS as unknown as { highlights: unknown }).highlights = new Map();
 
+// Nor does it know media queries. None matches unless a test says so.
+window.matchMedia = vi.fn();
+const matchNothing = (media: string) =>
+  ({ media, matches: false } as MediaQueryList);
+
 // Scrolling and measuring need layout too. Everything is at the top left.
 Element.prototype.scrollIntoView = vi.fn();
 Element.prototype.scrollBy = () => {};
 window.scrollBy = vi.fn();
 Range.prototype.getBoundingClientRect = () => new DOMRect();
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 
 // chrome.runtime.sendMessage: the content script's question to the worker. A
 // failed lookup shows nothing, so a test that wants comments answers it.
@@ -244,6 +250,9 @@ beforeEach(() => {
 
   vi.mocked(Element.prototype.scrollIntoView).mockClear();
   vi.mocked(window.scrollBy).mockClear();
+
+  vi.mocked(window.matchMedia).mockReset();
+  vi.mocked(window.matchMedia).mockImplementation(matchNothing);
 
   CSS.highlights.clear();
 

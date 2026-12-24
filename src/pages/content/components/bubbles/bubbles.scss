@@ -8,3 +8,21 @@
   // Out of the flow, so that it takes no room at the end of the page.
   position: absolute;
 }
+
+$ink: #141210;
+$link: #1c49d8;
+$focus: #2f64ff;
+// The font of voice.ts, and for the scripts it lacks a rounded or bold one.
+$voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold", system-ui,
+  "Apple SD Gothic Neo", sans-serif;
+
+@import "./creature.scss";
+@import "./bubble.scss";
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

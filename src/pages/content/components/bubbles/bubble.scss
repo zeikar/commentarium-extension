@@ -1,0 +1,256 @@
+// The speech bubbles (bubble.tsx, and bubbleSize.ts, which measures them).
+
+.bubble {
+  all: initial;
+  position: absolute;
+  direction: ltr; // `all` leaves this one to the page
+  color: $ink;
+  font: 700 17px/1.16 $voice;
+  overflow-wrap: anywhere;
+  word-break: keep-all; // a Korean line breaks between words
+  -webkit-font-smoothing: antialiased;
+  animation: pop-up 0.32s linear;
+}
+
+@keyframes pop-up {
+  from {
+    transform: scale(0.2) rotate(-4deg);
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.4, 1);
+  }
+  30% {
+    opacity: 1;
+  }
+  62% {
+    transform: scale(1.06) rotate(1deg);
+    animation-timing-function: ease-in-out;
+  }
+}
+
+.measured {
+  animation: none;
+  visibility: hidden;
+}
+
+.bubble button {
+  all: unset;
+  cursor: pointer;
+}
+
+.bubble :focus-visible {
+  outline: 3px solid $focus;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: #fff;
+  stroke: $ink;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.halo {
+  stroke: #fff;
+  stroke-width: 4.8;
+}
+
+// Set by the layer. On a dark page a white edge is one line too many.
+:host([data-dark]) .halo {
+  stroke: none;
+}
+
+.slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.block .slot {
+  padding: 11px 0;
+}
+
+// ---- the words ----
+
+.text {
+  flex: none;
+  width: max-content;
+  letter-spacing: -0.005em;
+  text-align: center;
+  text-wrap: balance;
+  user-select: text;
+}
+
+.shout .text {
+  font-weight: 800;
+}
+
+.loud {
+  display: inline-block;
+  font-size: 1.5em;
+  font-weight: 800;
+  line-height: 0.95;
+}
+
+.block .text {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: start;
+  text-wrap: pretty;
+}
+
+.bubble .more {
+  color: $link;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.bubble.hush .text {
+  display: block;
+  height: 18px;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 14px;
+}
+
+// All of the bubble is the button.
+.hush .text::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.hush:hover .line {
+  fill: #ffe14d;
+}
+
+// ---- several comments ----
+
+.list {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: thin;
+  scrollbar-color: #b9b4ab transparent;
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 2px 5px 0;
+  scroll-snap-align: start;
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.face {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  width: 36px;
+}
+
+.list li:hover .drawing {
+  transform-origin: 50% 100%;
+  animation: bob 0.32s ease-out;
+}
+
+@keyframes bob {
+  40% {
+    transform: translateY(-5px) scale(0.95, 1.08);
+  }
+}
+
+.bubble .further {
+  flex: none;
+  height: 17px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+// ---- the controls ----
+
+// A slip across the edge, on the side without the tail.
+.tools {
+  position: absolute;
+  left: 50%;
+  bottom: -19px;
+  translate: -50%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 3px 0 10px;
+  border: 1.8px solid $ink;
+  border-radius: 12px;
+  background-color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+.tools.above {
+  top: -19px;
+  bottom: auto;
+}
+
+.bubble:is(:hover, :focus-within) .tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tools .open-panel {
+  color: #4d483f;
+  text-decoration: underline;
+  text-decoration-color: #c9c4ba;
+  text-underline-offset: 2px;
+}
+
+.tools .open-panel:hover {
+  color: $ink;
+  text-decoration-color: currentColor;
+}
+
+.tools .close {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+}
+
+.tools .close:hover {
+  background-color: #ffe14d;
+}
+
+.close svg {
+  width: 10px;
+  height: 10px;
+  stroke: $ink;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}

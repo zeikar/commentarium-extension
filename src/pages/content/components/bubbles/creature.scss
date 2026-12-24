@@ -1,0 +1,504 @@
+// The creatures (creature.tsx). Inside a drawing 1px is one unit of it, and
+// every origin is on its middle line.
+$spring: cubic-bezier(0.3, 1.7, 0.5, 1);
+$settle: cubic-bezier(0.3, 1.35, 0.5, 1);
+
+.creature {
+  all: initial;
+  position: absolute;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.creature:focus-visible {
+  outline: 3px solid $focus;
+  outline-offset: 2px;
+}
+
+.drawing {
+  display: block;
+  overflow: visible;
+}
+
+.drawing * {
+  transform-box: view-box;
+}
+
+.drawing :is(path, circle) {
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.edge :is(path, circle) {
+  fill: #fff;
+  stroke: #fff;
+  stroke-width: calc(var(--line) + var(--edge) * 2);
+}
+
+.edge .arm {
+  fill: none;
+  stroke-width: calc(var(--arm) + var(--edge) * 2);
+}
+
+.ink {
+  .skin {
+    fill: var(--color);
+    stroke: $ink;
+    stroke-width: var(--line);
+  }
+
+  .horn {
+    fill: #fff;
+    stroke: $ink;
+    stroke-width: var(--line);
+  }
+
+  .arm {
+    fill: none;
+    stroke: $ink;
+    stroke-width: var(--arm);
+  }
+
+  .sleeve {
+    stroke: var(--color);
+    stroke-width: calc(var(--arm) - var(--line) * 2);
+  }
+}
+
+.marks {
+  fill: none;
+  stroke: $ink;
+  stroke-width: calc(var(--line) * 0.8);
+}
+
+.white {
+  fill: #fff;
+}
+
+.pupil {
+  fill: $ink;
+  transform: translate(
+    calc((var(--rest-x) + var(--look-x, 0)) * var(--travel)),
+    calc((var(--rest-y) + var(--look-y, 0)) * var(--travel))
+  );
+  transition: transform 0.18s ease-out;
+}
+
+.dot {
+  transition: transform 0.22s $spring;
+}
+
+.rim,
+.shut,
+.lid,
+.mouth path {
+  fill: none;
+  stroke: $ink;
+  stroke-width: calc(var(--line) * 0.9);
+}
+
+.lid {
+  fill: var(--color);
+}
+
+.ball,
+.shut {
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+
+.eyes,
+.open {
+  transition: transform 0.22s $spring, opacity 0.1s;
+}
+
+.mouth {
+  opacity: 0;
+  transform-origin: 0 var(--mouth);
+  transition: opacity 0.12s;
+}
+
+// Open: the line comes back to where it began.
+.mouth [d$="Z"] {
+  fill: $ink;
+}
+
+.mouth .tooth {
+  fill: #fff;
+  stroke: none;
+}
+
+.body {
+  transform-origin: 0 var(--base);
+  transition: transform 0.45s $settle;
+}
+
+.leg {
+  transition: transform 0.45s $settle;
+}
+
+// ---- where it is ----
+
+.clip,
+.pop,
+.hop {
+  display: block;
+}
+
+.pop,
+.hop {
+  transform-origin: 50% 100%;
+}
+
+// It climbs up from behind the line it stands on.
+.clip {
+  animation: behind-the-line 0.42s;
+}
+
+.pop {
+  animation: rise 0.42s linear;
+}
+
+.peek .clip {
+  clip-path: inset(-80px -40px 0);
+  height: 100%;
+}
+
+.peek .pop {
+  transition: translate 0.45s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
+.hands {
+  position: absolute;
+  left: 0;
+}
+
+.hang {
+  .clip {
+    animation: none;
+  }
+
+  .pop,
+  .hop,
+  .drawing {
+    transform-origin: 50% 0;
+  }
+
+  .pop {
+    animation: drop 0.46s linear;
+  }
+
+  .drawing {
+    animation: sway 2.7s ease-in-out infinite alternate;
+  }
+
+  .leg {
+    animation: dangle 1.35s ease-in-out infinite alternate;
+  }
+
+  .right {
+    animation-delay: -0.9s;
+  }
+}
+
+@keyframes behind-the-line {
+  from,
+  to {
+    clip-path: inset(-80px -30px 0);
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(calc(100% + 8px));
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  50% {
+    transform: translateY(-7px) scale(0.94, 1.09);
+    animation-timing-function: ease-in;
+  }
+  74% {
+    transform: translateY(0) scale(1.07, 0.92);
+    animation-timing-function: ease-out;
+  }
+}
+
+@keyframes drop {
+  from {
+    transform: scale(0.7, 0.1);
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1);
+  }
+  45% {
+    transform: scale(0.94, 1.16);
+    opacity: 1;
+    animation-timing-function: ease-in-out;
+  }
+  70% {
+    transform: scale(1.03, 0.95) rotate(-5deg);
+    animation-timing-function: ease-in-out;
+  }
+}
+
+@keyframes sway {
+  from {
+    transform: rotate(-2.6deg);
+  }
+  to {
+    transform: rotate(2.6deg);
+  }
+}
+
+@keyframes dangle {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(11deg);
+  }
+}
+
+// ---- asleep ----
+
+.asleep {
+  .hop {
+    animation: breathe 2.6s ease-in-out var(--lag) infinite alternate;
+  }
+
+  .body {
+    transform: translateY(var(--sink)) scale(1.05, 0.86);
+  }
+
+  .leg {
+    transform: scaleY(0.86);
+  }
+
+  .open {
+    transform: scaleY(0.15);
+    opacity: 0;
+  }
+
+  .shut,
+  .ball {
+    opacity: 1;
+  }
+}
+
+.asleep.peek .pop {
+  translate: 0 6px;
+}
+
+.asleep.hang {
+  .drawing {
+    animation-duration: 4.4s;
+  }
+
+  .body {
+    transform: scale(0.97, 1.05);
+  }
+
+  .leg {
+    animation: none;
+    transform: none;
+  }
+}
+
+@keyframes breathe {
+  to {
+    transform: scale(1.02, 1.055);
+  }
+}
+
+// Disturbed in its sleep.
+.asleep:is(:hover, :focus-visible) .first {
+  .open {
+    transform: none;
+    opacity: 1;
+  }
+
+  .shut,
+  .ball {
+    opacity: 0;
+  }
+}
+
+.snore {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.asleep .snore {
+  opacity: 1;
+  transition: opacity 0.4s 0.5s;
+}
+
+.snore i {
+  position: absolute;
+  left: 0;
+  bottom: -14px;
+  color: $ink;
+  font: 800 13px/1 $voice;
+  -webkit-text-stroke: 3px #fff;
+  paint-order: stroke fill;
+}
+
+.snore i + i {
+  left: 8px;
+  bottom: -7px;
+  font-size: 17px;
+}
+
+.asleep .snore i {
+  animation: snore 3.2s ease-in-out infinite;
+}
+
+.asleep .snore i + i {
+  animation-delay: 0.5s;
+}
+
+@keyframes snore {
+  from {
+    transform: translate(-3px, 5px) scale(0.5);
+    opacity: 0;
+  }
+  22%,
+  82% {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    transform: translate(3px, -6px);
+    opacity: 0;
+  }
+}
+
+// ---- awake ----
+
+.blinking:not(.asleep) {
+  .open {
+    animation: blink 0.2s linear;
+  }
+
+  .shut,
+  .ball {
+    animation: blink-line 0.2s linear;
+  }
+}
+
+@keyframes blink {
+  35% {
+    transform: scaleY(0.2);
+    opacity: 1;
+  }
+  36%,
+  64% {
+    transform: scaleY(0.2);
+    opacity: 0;
+  }
+  65% {
+    transform: scaleY(0.2);
+    opacity: 1;
+  }
+}
+
+@keyframes blink-line {
+  from,
+  35% {
+    opacity: 0;
+  }
+  36%,
+  64% {
+    opacity: 1;
+  }
+  65%,
+  to {
+    opacity: 0;
+  }
+}
+
+.startled {
+  .body {
+    transform: scale(0.95, 1.07);
+    transition: transform 0.28s $spring;
+  }
+
+  .eyes {
+    transform: scale(1.2);
+  }
+
+  .dot {
+    transform: scale(0.6);
+  }
+
+  .lid {
+    opacity: 0;
+  }
+}
+
+// Shared by both, so that a jump is not cut short when it begins to speak. One
+// that speaks without having been startled only gives a small hop.
+.startled,
+.speaking {
+  --up: -18px;
+
+  .hop {
+    animation: hop 0.42s linear;
+  }
+
+  .mouth {
+    opacity: 1;
+    animation: talk 0.19s ease-in-out 6 alternate;
+  }
+}
+
+.speaking {
+  --up: -7px;
+}
+
+// Nothing to jump from, so it swings.
+.hang:is(.startled, .speaking) .hop {
+  animation: swing 0.88s linear;
+}
+
+@keyframes hop {
+  from {
+    animation-timing-function: ease-out;
+  }
+  16% {
+    transform: scale(1.08, 0.86);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  48% {
+    transform: translateY(var(--up)) scale(0.95, 1.07);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
+  }
+  80% {
+    transform: scale(1.07, 0.9);
+    animation-timing-function: ease-out;
+  }
+}
+
+@keyframes swing {
+  from {
+    animation-timing-function: ease-in-out;
+  }
+  25% {
+    transform: rotate(16deg) scale(0.97, 1.05);
+    animation-timing-function: ease-in-out;
+  }
+  55% {
+    transform: rotate(-13deg);
+    animation-timing-function: ease-in-out;
+  }
+  80% {
+    transform: rotate(5.7deg);
+    animation-timing-function: ease-in-out;
+  }
+}
+
+@keyframes talk {
+  to {
+    transform: scale(0.8, 1.5);
+  }
+}
