@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useBubbleSettings } from "../bubbles/settings";
 import IFrame from "../iframe";
 import Header from "./header";
 import { usePointerDrag } from "./usePointerDrag";
@@ -21,6 +22,8 @@ export default function App() {
   const [rect, setRect] = useState<PanelRect | null>(null);
   const [dragging, setDragging] = useState(false);
   const [restored, setRestored] = useState(false);
+
+  const bubbleSettings = useBubbleSettings();
 
   // latestRectRef is the synchronous source of truth for geometry — handlers
   // and effects read it instead of the (possibly stale) rect state.
@@ -174,6 +177,7 @@ export default function App() {
   return (
     <div className={className} style={style}>
       <Header
+        settings={bubbleSettings}
         onClick={() => setShown(false)}
         onDragPointerDown={headerDrag.onPointerDown}
       />

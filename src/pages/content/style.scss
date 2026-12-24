@@ -105,6 +105,9 @@
   position: absolute;
   z-index: 2147483647;
   margin: 8px 0 0 8px;
+  // Left to Chrome or the page, both move the icon, onto the menu button.
+  padding: 0;
+  line-height: 0;
   pointer-events: auto;
 
   background-color: transparent;
@@ -113,6 +116,102 @@
   outline: none;
   width: 30px;
   height: 30px;
+}
+
+// The header has no DOM boundary against the host page, so what follows starts
+// from `all: initial`: a page's own button and font rules would restyle it.
+//
+// Three dots right of the close button. The web app keeps the top left 48px of
+// the iframe free and prints the page's address from there, so the dots stay
+// left of that line; the rest of the button lies unseen over the address.
+.commentarium-menu-button {
+  all: initial;
+  position: absolute;
+  top: 8px;
+  left: 38px;
+  width: 24px;
+  height: 30px;
+  cursor: pointer;
+}
+
+.commentarium-menu-button::before {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: #000;
+  box-shadow: 0 -6px #000, 0 6px #000;
+}
+
+.commentarium-menu-button:focus-visible,
+.commentarium-toggle:focus-visible {
+  outline: 2px solid #4f46e5;
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+// Fixed, but the panel's transform makes that relative to the panel.
+.commentarium-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+}
+
+.commentarium-menu {
+  all: initial;
+  position: absolute;
+  top: 42px;
+  left: 8px;
+  box-sizing: border-box;
+  // Inside the panel at any width; the labels wrap where it is too narrow.
+  max-width: calc(100% - 16px);
+  padding: 4px 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background-color: #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.commentarium-toggle {
+  all: initial;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 12px;
+  font: 13px/18px system-ui, sans-serif;
+  color: #111827;
+  cursor: pointer;
+}
+
+.commentarium-toggle:disabled {
+  color: #9ca3af;
+  cursor: default;
+}
+
+// The switch: a track with its knob drawn as a background.
+.commentarium-toggle::after {
+  content: "";
+  flex: none;
+  width: 32px;
+  height: 18px;
+  border-radius: 9px;
+  background: radial-gradient(circle at 9px 9px, #fff 6.5px, transparent 7px)
+    #9ca3af;
+}
+
+.commentarium-toggle[aria-checked="true"]::after {
+  background: radial-gradient(circle at 23px 9px, #fff 6.5px, transparent 7px)
+    #4f46e5;
+}
+
+.commentarium-toggle:disabled::after {
+  opacity: 0.5;
 }
 
 .commentarium-resize-handle {

@@ -1,5 +1,5 @@
 import { describe, it, expect, type Mock } from "vitest";
-import { render, act } from "@testing-library/react";
+import { render, act, fireEvent } from "@testing-library/react";
 import App from "./app";
 import { dispatchChromeMessage } from "../../../../../test-utils/vitest.setup";
 import { defaultRect, clampRect, rectToTransform, STORAGE_KEY } from "./geometry";
@@ -107,6 +107,28 @@ describe("App restore-on-mount geometry", () => {
     const renderedX = Number(txMatch![1]);
     expect(renderedX).toBe(clamped.x);               // rendered uses clamped x
     expect(renderedX).toBeLessThanOrEqual(vw - clamped.w); // and it's on-screen
+  });
+});
+
+describe("App on-page comment settings", () => {
+  it("shows the saved settings in the header menu and follows other tabs", async () => {
+    const save = (offEverywhere: boolean) =>
+      chrome.storage.local.set({
+        "commentarium.bubbles.settings": { offEverywhere, offSites: [], quiet: false },
+      });
+    await save(true);
+    const { container } = render(<App />);
+    await act(async () => {});
+    fireEvent.click(container.querySelector(".commentarium-menu-button")!);
+
+    const states = () =>
+      [...container.querySelectorAll("[role=switch]")].map((toggle) =>
+        toggle.getAttribute("aria-checked"),
+      );
+    expect(states()).toEqual(["false", "false"]);
+
+    await act(() => save(false));
+    expect(states()).toEqual(["true", "true"]);
   });
 });
 

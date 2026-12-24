@@ -120,11 +120,29 @@ vi.stubEnv(
   "stub-web-client-id.apps.googleusercontent.com",
 );
 
+// chrome.storage.onChanged — fired by `set` below. Chrome tells every context of
+// the extension, the one that wrote included.
+type StorageChanges = Record<string, chrome.storage.StorageChange>;
+type StorageListener = (changes: StorageChanges, areaName: string) => void;
+const storageListeners: StorageListener[] = [];
+const storageOnChangedAddListener = vi.fn((cb: StorageListener) => {
+  storageListeners.push(cb);
+});
+const storageOnChangedRemoveListener = vi.fn((cb: StorageListener) => {
+  const i = storageListeners.indexOf(cb);
+  if (i !== -1) storageListeners.splice(i, 1);
+});
+
 // chrome.storage.local (new) — backed by an in-memory map so per-key writes
 // behave atomically per call (matching real chrome.storage.local semantics).
 const storageMap = new Map<string, unknown>();
 const storageLocalSet = vi.fn(async (items: Record<string, unknown>) => {
-  for (const [k, v] of Object.entries(items)) storageMap.set(k, v);
+  const changes: StorageChanges = {};
+  for (const [k, v] of Object.entries(items)) {
+    changes[k] = { oldValue: storageMap.get(k), newValue: v };
+    storageMap.set(k, v);
+  }
+  for (const listener of [...storageListeners]) listener(changes, "local");
 });
 const storageLocalGet = vi.fn(async (keys: string | string[] | null) => {
   if (keys === null) return Object.fromEntries(storageMap.entries());
@@ -165,6 +183,7 @@ const fetchStub = vi.fn(rejectFetch);
   },
   storage: {
     local: { set: storageLocalSet, get: storageLocalGet, remove: storageLocalRemove },
+    onChanged: { addListener: storageOnChangedAddListener, removeListener: storageOnChangedRemoveListener },
   },
   tabs: { sendMessage: tabsSendMessage },
 };
@@ -200,6 +219,9 @@ beforeEach(() => {
   storageLocalGet.mockClear();
   storageLocalRemove.mockClear();
   storageMap.clear();
+  storageOnChangedAddListener.mockClear();
+  storageOnChangedRemoveListener.mockClear();
+  storageListeners.length = 0;
 
   tabsSendMessage.mockClear();
 
