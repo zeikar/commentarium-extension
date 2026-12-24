@@ -1,42 +1,35 @@
 # Architecture
 
-What the extension actually does. The custom surface is small (background SW + content-script panel + auth broker, all under ~400 lines of TS/TSX); everything else is boilerplate scaffolding.
+What the extension actually does: a panel with the web app in an iframe, creatures on the page that say what people commented there, and a service worker that signs the user in and fetches for both. The rest is boilerplate scaffolding.
 
 ## High-level
 
 ```
-┌──────────────────────┐  action.onClicked   ┌──────────────────────┐
-│  Browser action icon │ ──────────────────► │  Background SW       │
-└──────────────────────┘                     │  (service_worker)    │
-                                             └──────────┬───────────┘
-                                                        │ chrome.tabs.sendMessage
-                                                        │ {type: "toggle" | "urlChange", url}
-                                                        ▼
-                                             ┌──────────────────────┐
-                                             │  Content script      │
-                                             │  (every web page,    │
-                                             │   http(s)://*/*)     │
-                                             │                      │
-                                             │  ├─ React root       │
-                                             │  │   #commentarium-  │
-                                             │  │   content-view-   │
-                                             │  │   root            │
-                                             │  └─ <iframe          │
-                                             │       src=https://   │
-                                             │       commentarium   │
-                                             │       .app/comments  │
-                                             │       ?url=…>        │
-                                             └──────────────────────┘
+ toolbar button
+     │ action.onClicked
+     ▼
+┌──────────────────┐   GET, public, no cookies   ┌──────────────────┐
+│  Service worker  │ ──────────────────────────► │ commentarium.app │
+└──┬───────▲─────▲─┘                             └────────┬─────────┘
+   │       │     └─────── auth.*, posted ───────┐         │ /comments?url=…
+   │toggle,│get                                 │         │
+   │posted │                                    │         │
+┌──▼───────┴────────────────────┐             ┌─┴─────────▼─┐
+│  Content script               │ postMessage │  <iframe>   │
+│  ├─ panel, in the page's DOM  │ ◄─────────► │  in the     │
+│  └─ creatures, in a closed    │             │  panel      │
+│     shadow root               │             └─────────────┘
+└───────────────────────────────┘
 ```
 
-The iframe is the actual UI — the extension just decides **when** and **where** to show it.
+All reading and writing in the panel happens in the iframe. The extension decides **when** and **where** to show it, and hands it a quote from the page.
 
 ## Two entry points
 
 | Entry | File | Role |
 |---|---|---|
-| Background service worker | [src/pages/background/index.ts](../src/pages/background/index.ts) | Listens for the action icon click and tab URL changes; relays both as messages to the active tab's content script. Imports [auth.ts](../src/pages/background/auth.ts), which registers the `chrome.runtime.onMessageExternal` listener for the auth broker (see below). |
-| Content script | [src/pages/content/index.ts](../src/pages/content/index.ts) | Mounts a React root in `document.body` (id `commentarium-content-view-root`) on every page |
+| Background service worker | [src/pages/background/index.ts](../src/pages/background/index.ts) | Sends `toggle` when the toolbar button is clicked. Imports [auth.ts](../src/pages/background/auth.ts) (the auth broker), [bubbles/](../src/pages/background/bubbles/index.ts) (which pages have comments, and what they say) and [welcome.ts](../src/pages/background/welcome.ts). |
+| Content script | [src/pages/content/index.ts](../src/pages/content/index.ts) | Mounts one React root on every page (id `commentarium-content-view-root`, on `<html>` because some sites replace `<body>`) |
 
 The manifest is generated from [manifest.ts](../manifest.ts) by a vite plugin under `utils/plugins/`.
 
@@ -44,58 +37,101 @@ The manifest is generated from [manifest.ts](../manifest.ts) by a vite plugin un
 
 [src/pages/content/components/panel/app.tsx](../src/pages/content/components/panel/app.tsx) renders:
 
-- A fixed-position container (`.commentarium-view`) anchored to the right edge of the viewport. Width 400px, full height minus 32px margin. Slides in/out via a CSS `right` transition (`-432px` ↔ `0`) — see [src/pages/content/style.scss](../src/pages/content/style.scss).
-- A close button (`Header`) absolutely positioned over the iframe.
-- The iframe (lazy-mounted on first toggle).
+- A fixed-position container (`.commentarium-view`), docked to the right at first. The user can drag and resize it; [geometry.ts](../src/pages/content/components/panel/geometry.ts) keeps it on the screen and stores where it was. It slides in and out by its `transform`.
+- A header with the drag grip, the close button and the menu with the on/off switches.
+- The iframe (lazy-mounted when the panel opens for the first time).
+- The layer for what is on the page itself, see [On-page comments](#on-page-comments).
 
-State held in [panel/app.tsx](../src/pages/content/components/panel/app.tsx):
+### Refs in the listeners
 
-| State | Purpose |
-|---|---|
-| `iframeRendered` | Once true, never goes back to false. Keeps the iframe in the DOM after the first open so re-opening is instant. |
-| `shown` | Drives the `.open` class → CSS slide. |
-| `url` | Tab URL; the iframe wrapper trims it before use. |
-| `shownRef` | Ref mirror of `shown`, read inside the message listener so the listener can stay registered with empty deps without going stale. |
+Each listener is registered once on mount (`useEffect` with `[]`) and reads what it needs from refs such as `shownRef`. If one depended on state, every change would tear it down and register it again, and messages in between could be dropped or handled twice.
 
-### Why the ref?
+### Navigation
 
-The `chrome.runtime.onMessage` listener is registered once on mount (`useEffect` with `[]`). If it depended on `shown` directly, every state change would tear down and re-register the listener — and during the transition, in-flight messages could be dropped or double-handled. The ref pattern (mirror state in a ref, read the ref inside the stable callback) keeps registration stable while still seeing fresh values. See [panel/app.tsx:11-50](../src/pages/content/components/panel/app.tsx#L11-L50).
+Sites that swap the page without loading a new one don't start the content script again. One effect in `app.tsx` listens to the Navigation API (`currententrychange`) and is the only place that notices: an open panel follows to the new page, and the creatures are loaded for it. A closed panel stays as it is, because nobody has asked for that page's comments.
+
+The worker can't do this: without the `tabs` permission `chrome.tabs.onUpdated` has the address only after a click on the toolbar button, and a message that arrives late could replace the iframe and lose a half-written comment.
 
 ## The iframe wrapper
 
 [src/pages/content/components/iframe/index.tsx](../src/pages/content/components/iframe/index.tsx).
 
-- `src` = `https://commentarium.app/comments?url=<encodeURIComponent(pageUrl)>&surface=extension`.
+- `src` = `https://commentarium.app/comments?url=<encodeURIComponent(pageUrl)>&surface=extension&anchors=1`. `anchors=1` tells the web app that this version takes part in the [bridge](#messaging).
 - `pageUrl` is the tab URL reduced by [pageUrl.ts](../src/pages/content/components/iframe/pageUrl.ts) to origin + path + the first `q`, `v`, `id` and `search` params. Other params, the hash and credentials can hold tokens, and the web app ignores them when it builds the page ID, so they are never sent. The kept params must cover `specialParams` in the web app's `src/common/lib/url/parser.ts`: when adding one there, release the extension first, or the panel shows a different page's comments.
 - `referrerPolicy="strict-origin"` keeps the full URL out of the `Referer` header even when the host page sets a lax policy such as `unsafe-url`.
 - `key={pageUrl}` forces React to unmount/remount the `<iframe>` element when the page changes. This is the cheapest way to guarantee a clean reload — `src=` reassignment can leave the old document loaded under some browser conditions, and history-state pollution becomes possible. (See commit `5932faf` "Optimize iframe URL reload performance" for the prior tradeoff.) Hash-only and dropped-param changes keep the loaded iframe, so a half-written comment survives them.
 - Local `loading` state shows a spinner ([loading.tsx](../src/pages/content/components/iframe/loading.tsx)) above the iframe until `onLoad` fires. The iframe itself is never hidden: it may have to take the keyboard focus before that. The spinner re-shows whenever `pageUrl` changes.
 
-The iframe is **lazy-mounted**: `iframeRendered` is false on initial page load. The iframe doesn't exist until the user clicks the action icon for the first time on that tab. This avoids a request to `commentarium.app` on every page navigation.
+The iframe is **lazy-mounted**: `iframeRendered` is false on initial page load. The iframe doesn't exist until the user opens the panel for the first time on that tab. This avoids a request to `commentarium.app` on every page navigation.
 
 ## Messaging
 
-Two message types, both fire-and-forget (no response expected).
+| Message | Way | Accepted when |
+|---|---|---|
+| `toggle` `{ url }` | worker → content script, `chrome.tabs.sendMessage` | always, only the extension can send there |
+| `commentarium.bubbles.get` `{ url }` | content script → worker, `chrome.runtime.sendMessage` | `sender.id` is the extension's own. The answer is `hit` with comments, `miss`, `off` or `error` |
+| `commentarium.bubbles.posted` `{ commentId }` | iframe → worker, `onMessageExternal` | `sender.origin` is the web app and `sender.url` the panel's iframe. The page is taken from that URL, never from the message |
+| `commentarium.bubbles.posted` `{ pageUrl, comment }` | worker → content script, `chrome.tabs.sendMessage` | the tab still shows that page, with on-page comments on |
+| `commentarium.auth.*` | web app → worker, `onMessageExternal` | see [auth.md](auth.md#channel--sender-gating) |
+| `commentarium.frame.ready`, `commentarium.frame.focusAnchor` `{ anchor }` | iframe → page, `postMessage` | `isTrusted`, the web app's origin, and `source` is our own iframe |
+| `commentarium.host.compose` `{ anchor }`, `commentarium.host.anchorMissing` | page → iframe, `postMessage` | the web app checks origin, source and shape, and posts nothing without the user |
 
-### `{type: "toggle", url}`
+The two `postMessage` rows are the bridge ([panel/bridge.ts](../src/pages/content/components/panel/bridge.ts)): `compose` puts a selected sentence into the comment form, as soon as the iframe is `ready`; `focusAnchor` scrolls to a quote that was clicked in the panel. The web app's side is described in `docs/frontend.md` ("Quotes and the host bridge") of its repo.
 
-- **Sender**: background, in `chrome.action.onClicked` → [background/index.ts](../src/pages/background/index.ts).
-- **Trigger**: user clicks the extension icon in the toolbar.
-- **Receiver**: content script's `messageListener` → toggles `shown`, sets `url`, ensures `iframeRendered` is true.
+**The page's own scripts can read and forge everything on the bridge.** So it carries nothing private, and above all not that the user has posted a comment: a page would learn which comment its visitor wrote. "Posted" travels only over the extension's own channel.
 
-### `{type: "urlChange", url}`
+## On-page comments
 
-- **Sender**: background, in `chrome.tabs.onUpdated` when `changeInfo.url` is set → [background/index.ts](../src/pages/background/index.ts).
-- **Trigger**: any tab URL change — including SPA `pushState` navigations that fire `tabs.onUpdated` with a `url` field.
-- **Receiver**: content script. Updates `url` **only if the panel is currently open** (read from `shownRef`). If the panel is closed, the message is ignored — we don't want to pre-load an iframe the user hasn't asked for.
+On a page people have commented on, a small creature stands by each quoted sentence and says what was written about it. Comments on the page as a whole look over the edge of a box or a picture. The pink one in the bottom left corner, the keeper, says how many comments there are and has the switches. The code calls all of this *bubbles*, after what the creatures speak in.
 
-### Why two messages, not one toggle?
+It starts in [bubbles/layer.tsx](../src/pages/content/components/bubbles/layer.tsx) (what to show, and which words it is about) and goes on in `stage.tsx` and `director.ts` (where everyone stands, and who speaks). Those two are a chunk of their own that most pages never load.
 
-`urlChange` fires unconditionally on navigation; `toggle` only fires on user intent. Conflating them would either auto-open the panel on every navigation (bad UX) or require the content script to track whether the user opened it — which is what we already do, just inverted. Splitting the messages keeps each handler trivially correct.
+### Which pages, and when
+
+The server must not learn which pages people visit. So the worker downloads a list of hashed IDs of all pages that ever received a comment, and compares on the device. Only for a page on the list does it ask for the comments, which sends the page's address (trimmed by `toPageUrl()`, without cookies).
+
+- **The list** is kept in `chrome.storage.local`. A page view that finds it too old (6 hours, set by the server) starts a new download and goes on with the old one; a timer would need the `alarms` permission. After a failed download the next try is 10 minutes later. Where on-page comments are off everywhere there is no download at all.
+- **A page stays on it for good**, also when its comments were deleted or hidden. A page that has just got its first comment is missing from it for some hours.
+- **The comments** (at most 100, cut at 280 characters; the panel has the rest) are asked for once per page view, and not before the tab is visible. Whatever changes after that shows on the next load, also when a comment is hidden after reports or the server switches everything off.
+- **The server's `config`** comes with the list and with the comments: how many speak by themselves, how many comments on the whole page get a creature, whether a selection can be commented on (`selectionEnabled`), and whether comments are shown on pages at all (`enabled`). `enabled: false` is the kill switch, see `docs/development.md` in the web repo. Until its next list download, an install still asks about listed pages and gets nothing back.
+- **After a comment was posted in the panel**, and on-page comments are on for that site, the worker reads the page's comments once more, whether the page is on the list or not, and sends the new one to the tab. A reply doesn't count.
+
+The content script never fetches. Its requests would come from the page's origin and fall under the page's CSP.
+
+### Finding the words again
+
+A quote is stored as its text, up to 32 characters on either side, and the position of its element. [anchor.ts](../src/pages/content/components/bubbles/anchor.ts) looks for that exact text in what is visible on the page:
+
+1. The place where most of the text around it is the same.
+2. Among equals, the one in the element at the stored position, or else the first.
+
+There is no approximate match. When the sentence has been edited or is gone, the comment has no creature and can only be read in the panel. Comments that resolve to the same range share a sentence, and one marker.
+
+The page's text is read only when there is a quote to look for: on a page with quoted comments, again after the page has changed (never more than 5% of the time), after a selection of 3 to 300 characters, and after a click on a quote in the panel. A page without comments is not even watched for changes.
+
+### On someone else's page
+
+- **The page's own elements are never changed.** Sentences are marked with the CSS Custom Highlight API, and the creatures are in a closed shadow root on `<html>`. That is styled by a constructed style sheet, and the font comes as bytes from the bundle, because the page's CSP could forbid a `<style>` or a request.
+- **No creature covers words, links or buttons**, and neither does a bubble that opens by itself. Where there is no room they are smaller, fewer (`+3`) or on the other side, or say "…" until they are asked.
+- **They scroll with the page without a script**, in boxes that lie over the parts of the page that scroll. Moving them in a scroll event would always be a frame late.
+- **A page can't switch anything.** Whatever outlasts the page view needs a real click on something that has been in full sight for half a second (`SeenButton`); otherwise the browser asks. The panel's menu exists only while the panel is open.
+- **A page must not find out that its visitor has just posted.** It can read the highlights, measure its own layout, search for text and look up what is under a point. So until the next load a new comment gets no highlight and joins nobody, no one else moves for it, and its elements are `inert`; `director.ts` handles clicks on it by their coordinates. The creatures' chunk is loaded with the panel, not with the first comment. `posted.test.tsx` holds all that.
+
+What a page can do: see that the extension is there and which sentences are marked, and remove or cover our elements.
+
+Accepted: with the panel open, the reader's own creature often finds only a narrow margin and says "…" until it is clicked. A click on its words over a link of the page is swallowed, which a page could notice. Whether the time spent on a new comment can be measured from the page has not been tested.
+
+### Settings
+
+"Off on this site", "off everywhere", "quiet" and whether the keeper has introduced itself are in `chrome.storage.local`, and every open tab follows a change at once. Until they have been read they count as off, because an address that was sent can't be taken back. "Quiet" only puts the creatures to sleep: addresses of listed pages are still sent.
+
+## The welcome page
+
+[welcome.ts](../src/pages/background/welcome.ts) opens [public/welcome.html](../public/welcome.html) on install, and once for everyone who updates from 0.3 or older: 0.4.0 was the first to send an address without the panel being opened, and nobody should have to find that out by themselves. The page has no script and makes no request. No test ties its text to the code. When what is sent, or the name of a button or switch changes, change it there, in the web app's privacy policy and in [console/README.md](../console/README.md) too.
 
 ## Auth broker (service worker)
 
-A second message channel runs alongside the toggle/urlChange relay above. The iframe (running on `commentarium.app`) talks to the SW via `chrome.runtime.sendMessage(EXT_ID, …)` to authenticate. This is the **`onMessageExternal` channel** — different API, different listener, different sender semantics from the `onMessage` relay above.
+The iframe (running on `commentarium.app`) talks to the SW via `chrome.runtime.sendMessage(EXT_ID, …)` to authenticate. This is the **`onMessageExternal` channel** — different API, different listener, different sender semantics from `onMessage`. Only "posted" (see [Messaging](#messaging)) uses it as well, with a listener of its own.
 
 The SW is a *thin token vendor*: it holds Firebase Auth state via the [`firebase/auth/web-extension`](https://firebase.google.com/docs/auth/web/manage-users#web-extension) build and hands out ID tokens. It does **not** write cookies and does **not** call `/api/login` — the iframe (1st-party `commentarium.app` context, even when embedded) does that itself, and the server writes the partitioned (CHIPS) session cookie.
 
@@ -112,11 +148,11 @@ Manifest declares exactly three ([manifest.ts](../manifest.ts)):
 
 | Permission | Used for |
 |---|---|
-| `activeTab` | `chrome.tabs.sendMessage` from the action-click path — dispatching `toggle`/`urlChange` to the active tab's content script |
+| `activeTab` | The tab's address when the toolbar button is clicked, which goes into `toggle` |
 | `identity` | `chrome.identity.launchWebAuthFlow` (+ `getRedirectURL`, `clearAllCachedAuthTokens`) for the Google sign-in flow — see [docs/auth.md](auth.md) |
-| `storage` | `firebase/auth/web-extension`'s persistence backend — Firebase Auth user state survives SW restart |
+| `storage` | `firebase/auth/web-extension`'s persistence backend — Firebase Auth user state survives SW restart. Also the place of the panel, the on-page comment settings and the page list |
 
-No `host_permissions`. The content script's `matches: ["http://*/*", "https://*/*"]` is what grants page access for mounting the panel — `file://`, `ftp://`, and other non-web schemes are intentionally out of scope. The SW itself never makes cross-origin HTTP requests now that auth is broker-mediated. The browser writes the partitioned session cookie via `Set-Cookie: ...; Partitioned` from `commentarium.app`'s server.
+No `host_permissions`. The content script's `matches: ["http://*/*", "https://*/*"]` is what grants page access for the panel and the creatures — `file://`, `ftp://`, and other non-web schemes are intentionally out of scope. The SW needs none for its two GETs to the web app (`/api/bubbles/pages` and `/api/bubbles?url=`): they are public, go out without credentials, and the server allows any origin to read them. The browser writes the partitioned session cookie via `Set-Cookie: ...; Partitioned` from `commentarium.app`'s server.
 
 `externally_connectable.matches: ["https://commentarium.app/*"]` is what locks the auth broker channel down to the webapp.
 
@@ -128,25 +164,30 @@ Min Chrome version: `114` (when CHIPS — the `Partitioned` cookie attribute —
 src/
 ├── pages/
 │   ├── background/
-│   │   ├── index.ts                  # service worker entry — toggle/urlChange dispatcher; imports auth.ts
+│   │   ├── index.ts                  # service worker entry — toolbar button; imports the three below
 │   │   ├── auth.ts                   # auth broker — onMessageExternal listener + 5 op handlers
-│   │   ├── auth.test.ts              # broker handler tests (signIn / refresh / signOut / getIdToken)
-│   │   └── firebase.ts               # Firebase web-extension Auth init
+│   │   ├── firebase.ts               # Firebase web-extension Auth init
+│   │   ├── bubbles/                  # page list, comments of a page, "posted" relay
+│   │   └── welcome.ts                # opens public/welcome.html
 │   └── content/
-│       ├── index.ts                  # entry: mounts React root, dynamic-imports panel
-│       ├── style.scss                # panel styles (slide animation, layout)
+│       ├── index.ts                  # entry: dynamic-imports the panel
+│       ├── style.scss                # panel styles, colors of the marked sentences
 │       └── components/
 │           ├── panel/
-│           │   ├── app.tsx           # panel state + message listener
-│           │   ├── header.tsx        # close button
-│           │   └── index.tsx         # createRoot bootstrap (called via dynamic import)
-│           └── iframe/
-│               ├── index.tsx         # iframe + loading wrapper (URL has &surface=extension)
-│               ├── pageUrl.ts        # trims the tab URL to what the server needs
-│               └── loading.tsx       # spinner
+│           │   ├── index.tsx         # createRoot bootstrap (called via dynamic import)
+│           │   ├── app.tsx           # panel state, navigation, message listeners
+│           │   ├── bridge.ts         # postMessage to and from the iframe
+│           │   ├── header.tsx        # drag grip, close button, settingsMenu.tsx
+│           │   └── geometry.ts       # where the panel is
+│           ├── iframe/
+│           │   ├── index.tsx         # iframe + loading wrapper
+│           │   ├── pageUrl.ts        # trims the tab URL to what the server needs
+│           │   └── loading.tsx       # spinner
+│           └── bubbles/              # on-page comments; start with layer.tsx
 ├── assets/style/theme.scss           # shared SCSS (currently a single placeholder rule)
 └── global.d.ts                       # virtual:reload-on-update-* + asset module decls
 
+public/                                # copied as is: icons, welcome.html, the creatures' font
 manifest.ts                            # generated → dist/manifest.json by vite plugin
 manifest.test.ts                       # pins manifest shape (CHIPS contract regression guard)
 vite.config.ts                         # input map + custom plugins (manifest, HMR, dynamic-import)

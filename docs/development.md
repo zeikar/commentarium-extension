@@ -35,6 +35,22 @@ Node 22.22.2 or later is required (24.15+ and 26+ also work; see `engines.node` 
 4. Pin the extension to the toolbar (puzzle-piece menu).
 5. Click the icon on any page — the panel should slide in from the right with `commentarium.app/comments?url=…` loaded in the iframe.
 
+A welcome page opens in a tab the first time. While `package.json` is still at 0.3.3 it opens again on every reload of the extension, those of `npm run dev` included, because Chrome reports each as an update from 0.3.3.
+
+## Working on on-page comments
+
+Any build, `npm run dev` included, talks to the real `commentarium.app`: the address is fixed in the code.
+
+The worker downloads the list of pages with comments only every 6 hours. To get a new one with the next page view, open the worker's console (`chrome://extensions` → "service worker") and run:
+
+```js
+chrome.storage.local.remove("commentarium.bubbles.list")
+```
+
+The server caches it as well, so a page can take about another hour to be on it.
+
+[page-hash.vectors.json](../src/pages/background/bubbles/page-hash.vectors.json) must stay identical to the file of the same name in the web repo (`src/backend/lib/bubbles/`). Both repos test against it that they give a page the same ID and hash; when they don't, its comments are not found. Change `pageId.ts` or `pageHash.ts` only together with the web app.
+
 ## HMR — what reloads automatically vs. what doesn't
 
 The boilerplate's reload system (under `utils/reload/`) covers most of the custom surface, but Chrome extensions have hard limits on what can hot-reload.
@@ -88,16 +104,35 @@ npm run test:watch    # vitest watch mode
 Vitest 4 + jsdom + `@testing-library/react`. The chrome-runtime mock lives in [test-utils/vitest.setup.ts](../test-utils/vitest.setup.ts) — it stubs `chrome.runtime.onMessage.{addListener, removeListener}` and `chrome.runtime.onMessageExternal.{addListener, removeListener}` with `vi.fn()` spies, plus mocks for `chrome.identity` and `chrome.storage.local` (and `chrome.cookies.*`, kept around as regression guards even though no production code path uses them anymore). Helpers `dispatchChromeMessage(msg, sender)` and `dispatchExternalMessage(msg, sender)` synthesize runtime messages into the captured listeners. Extend this file (don't recreate the chrome global per test) when you need broader chrome surface.
 
 Coverage today:
-- [panel/app.test.tsx](../src/pages/content/components/panel/app.test.tsx) pins core rule #6 from CLAUDE.md (the panel's message listener registers exactly once and doesn't re-register on `shown` toggles).
+- [panel/app.test.tsx](../src/pages/content/components/panel/app.test.tsx) pins core rule #6 from CLAUDE.md (the panel's message listener registers exactly once and doesn't re-register on `shown` toggles), and that the panel follows navigation and hands over quotes.
 - [auth.test.ts](../src/pages/background/auth.test.ts) covers every broker op: sign-in (Google + anonymous), refresh-session (happy + user-gone + best-effort cleanup), sign-out (with seeded `partitionRegistry:` red guard so a regression that re-introduces the cookie path fails loudly), and the handoff `getIdToken`. Plus the sender-gate suite — origin / namespace prefix / `pathAllowedForType` / one-listener invariant.
 - [manifest.test.ts](../manifest.test.ts) pins the manifest's CHIPS-contract shape: no hardcoded `key`, env-driven key when `VITE_EXTENSION_KEY` is set, no `host_permissions`, no `cookies` permission, exact `permissions` triplet, `minimum_chrome_version: "114"`, `externally_connectable` pinned to `commentarium.app/*`. Also the store name and Chrome's length limits.
 - [iframe/pageUrl.test.ts](../src/pages/content/components/iframe/pageUrl.test.ts) and [iframe/index.test.tsx](../src/pages/content/components/iframe/index.test.tsx) check that the trimmed URL resolves to the same page ID as the full one (against a copy of the web app's `parseUrl`), and that the iframe reloads only when the page changes.
 
-For end-to-end behavior beyond what the tests cover, use the dev-load-unpacked flow: rebuild, reload the unpacked extension at `chrome://extensions`, exercise the panel on a real page.
+- [background/bubbles/index.test.ts](../src/pages/background/bubbles/index.test.ts) pins the privacy promises: which requests are made and when, and that nothing is sent for a page that is not on the list.
+- `src/pages/content/components/bubbles/*.test.*` cover what is on the page itself. jsdom has no layout, so [fakePage.tsx](../src/pages/content/components/bubbles/fakePage.tsx) stands in for one, and the placement tests run on random pages ([randomPage.ts](../src/pages/content/components/bubbles/randomPage.ts)). [posted.test.tsx](../src/pages/content/components/bubbles/posted.test.tsx) checks that a page can't tell that its visitor has posted.
+
+The tests can't see how anything looks, nor the real web app. For that, rebuild, reload the unpacked extension at `chrome://extensions` and try it on a real page, or go through the [release checklist](#release-checklist).
+
+## Release checklist
+
+About 15 minutes, against production, before `npm version`. Deploy the web app first if it changed too. Put `VITE_EXTENSION_KEY` in `.env.local` (the deployed web app only talks to the production ID), run `npm run build` and load `dist/` in a new Chrome profile. You need an article with comments on a sentence, two of them on the same one, and one on the page as a whole. Change production data only by using the product.
+
+1. Loading `dist/` opens the welcome page. Its text is true for this version, and so are the privacy policy and the [store answers](../console/README.md#privacy-disclosures).
+2. On the article, creatures stand by the marked sentences, two by the one with two comments. One looks over an edge, and the keeper is at the bottom left. A click opens and closes a bubble.
+3. Resize and scroll: they stay with their sentences and cover no words.
+4. `github.com` (strict CSP, no full page loads) and an `http://` page show creatures too; post a comment if there is none. On GitHub, go to another page: they go, and an open panel follows.
+5. Open the worker's Network tab, then load pages. The article causes one `/api/bubbles?url=` request, a page without comments none. Only look there: a page that ever had a comment stays on the list.
+6. Click the keeper, then "Everywhere": the creatures go in a second open tab too. Turn them back on in the panel's three-dot menu.
+7. Sign in with Google in the panel. Select a sentence on the article and click "Comment": the form shows the quote and the nearby text. Post it: your creature appears without a reload.
+8. Click the quote in the panel: the page scrolls to the sentence. Reload: your creature is still there.
+9. If you have three more Google accounts, report the comment from each and reload: its creature is gone. Otherwise delete it, with the same result. Delete your other test comments.
+10. The worker's console shows no errors.
+11. `npm run build:release` exits 0, and `dist/manifest.json` has no `key`.
 
 ## Releases
 
-Cutting a release is one command:
+Cutting a release is one command. On-page comments have to ship as 0.4.0 (`npm version minor`): the welcome page, `welcome.ts` and the privacy policy name that version.
 
 ```bash
 npm version patch   # bumps package.json, commits, tags vX.Y.Z, and (postversion) pushes with --follow-tags
@@ -105,6 +140,6 @@ npm version patch   # bumps package.json, commits, tags vX.Y.Z, and (postversion
 
 `npm version` keeps `package.json` (read by [manifest.ts](../manifest.ts)) and the git tag atomically in sync. The store summary is `description` in `package.json`; the store name is `DISPLAY_NAME` in `manifest.ts`. The `postversion` script pushes the commit and tag; the `v*` tag push then drives [.github/workflows/build-zip.yml](../.github/workflows/build-zip.yml), which runs `build:release` + `npm test` and — only on a tag — publishes a GitHub Release with auto-generated notes and the zipped `dist/` attached.
 
-The one remaining manual step is uploading that zip to the Chrome Web Store (no auto-publish; that would require storing CWS API credentials). Grab it from the GitHub Release assets or rebuild locally. The listing text and images live in [console/](../console/README.md).
+The one remaining manual step is uploading that zip to the Chrome Web Store (no auto-publish; that would require storing CWS API credentials). Grab it from the GitHub Release assets or rebuild locally. The listing text, images and privacy answers live in [console/](../console/README.md); update the dashboard from there.
 
 `build:release` (not plain `build`) is what the Web Store artifact must go through — it scrubs `VITE_EXTENSION_KEY` via `cross-env` so a dev's `.env.local` cannot accidentally bake the unpacked-dev key into the released manifest.

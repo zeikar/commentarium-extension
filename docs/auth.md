@@ -1,19 +1,21 @@
 # Auth broker
 
-The service worker hosts a *thin token vendor* that signs the user into Firebase Auth and hands out ID tokens. The iframe (1st-party `commentarium.app` content, even when embedded as a third party) calls the broker via `chrome.runtime.sendMessage(EXT_ID, …)`, then takes the ID token to its own `/api/login` endpoint where the server sets a `Partitioned` (CHIPS) session cookie. The SW writes no cookies, makes no cross-origin HTTP requests, and the manifest declares no `host_permissions`.
+The service worker hosts a *thin token vendor* that signs the user into Firebase Auth and hands out ID tokens. The iframe (1st-party `commentarium.app` content, even when embedded as a third party) calls the broker via `chrome.runtime.sendMessage(EXT_ID, …)`, then takes the ID token to its own `/api/login` endpoint where the server sets a `Partitioned` (CHIPS) session cookie. The SW writes no cookies and never calls `/api/login`, and the manifest declares no `host_permissions`. Its only requests to the web app are the two public GETs for [on-page comments](architecture.md#which-pages-and-when), without credentials.
 
 For the design rationale that landed at this shape, see the two posts at the bottom of this doc.
 
-The broker entry point is [src/pages/background/auth.ts](../src/pages/background/auth.ts). It registers exactly one `chrome.runtime.onMessageExternal` listener and dispatches by message `type`.
+The broker entry point is [src/pages/background/auth.ts](../src/pages/background/auth.ts). It registers one `chrome.runtime.onMessageExternal` listener and dispatches by message `type`.
 
 ## Channel & sender gating
 
-The auth channel is **distinct** from the toggle/urlChange relay described in [architecture.md](architecture.md#messaging): different listener (`onMessageExternal` vs `onMessage`), different sender semantics, different security boundary.
+The auth channel is **distinct** from the extension's internal messages (`toggle`, `commentarium.bubbles.get`) described in [architecture.md](architecture.md#messaging): different listener (`onMessageExternal` vs `onMessage`), different sender semantics, different security boundary.
+
+`onMessageExternal` has a second namespace: `commentarium.bubbles.posted`, with which the iframe reports a new comment. It has its own listener in [background/bubbles/index.ts](../src/pages/background/bubbles/index.ts), behind the same origin and iframe checks. Neither listener answers the other's messages.
 
 Every incoming message is gated on three checks before any handler runs:
 
 1. **Origin** — `sender.origin === "https://commentarium.app"`. Anything else is dropped silently (the listener returns `false`, no response is sent).
-2. **Type namespace** — `msg.type` must start with `commentarium.auth.`. Other namespaces are dropped.
+2. **Type namespace** — `msg.type` must start with `commentarium.auth.`. Other namespaces are ignored.
 3. **Path / surface** — `pathAllowedForType()` enforces:
    - `commentarium.auth.getIdToken` — `sender.url` path must be `/auth/handoff` (the 1st-party handoff page).
    - All other ops — `sender.url` path must be `/comments` AND query param `surface=extension` (the iframe inside the extension panel).
