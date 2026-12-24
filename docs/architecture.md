@@ -44,7 +44,7 @@ The manifest is generated from [manifest.ts](../manifest.ts) by a vite plugin un
 
 [src/pages/content/components/panel/app.tsx](../src/pages/content/components/panel/app.tsx) renders:
 
-- A fixed-position container (`.commentarium-view`) anchored to the right edge of the viewport. Width 400px, full height minus 32px margin. Slides in/out via a CSS `right` transition (`-432px` ↔ `0`) — see [src/pages/content/style.scss](../src/pages/content/style.scss).
+- A fixed-position container (`.commentarium-view`), docked to the right edge by default (400px wide, full height minus 32px). The user can drag and resize it; the position is kept in `chrome.storage.local`. It slides in and out via a CSS `transform` transition, and is `visibility: hidden` while closed so that restoring the position on load or widening the window never shows it moving — see [src/pages/content/style.scss](../src/pages/content/style.scss).
 - A close button (`Header`) absolutely positioned over the iframe.
 - The iframe (lazy-mounted on first toggle).
 

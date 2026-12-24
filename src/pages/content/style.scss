@@ -13,6 +13,15 @@
   background-color: #fff;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
 
+  // Hidden while closed: restoring the saved position on load, or widening the
+  // window, would otherwise show the closed panel sliding away. The delay lets
+  // the closing slide finish first.
+  visibility: hidden;
+  transition: transform 0.3s ease-in-out, visibility 0s 0.3s;
+}
+
+.commentarium-view.open {
+  visibility: visible;
   transition: transform 0.3s ease-in-out;
 }
 
