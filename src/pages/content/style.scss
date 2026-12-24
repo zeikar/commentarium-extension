@@ -142,3 +142,17 @@
 .commentarium-resize-handle:hover::after {
   border-color: rgba(0, 0, 0, 0.55);
 }
+
+// Quoted sentences on the page itself, in the web app's quote colors
+// (components/comment/quote.tsx there). The text color is set too, or light
+// text on a dark page would vanish on the marker.
+::highlight(commentarium-quote) {
+  background-color: #fff3b0;
+  color: #101828;
+}
+
+// The sentence the reader just asked for.
+::highlight(commentarium-quote-focus) {
+  background-color: #ffd54a;
+  color: #101828;
+}

@@ -10,6 +10,30 @@ Element.prototype.hasPointerCapture = function () {
   return false;
 };
 
+// jsdom has no layout, so no checkVisibility. This one goes by computed style
+// and, like Chrome's, reads `display: contents` as hidden and checks visibility
+// and opacity only when asked to.
+Element.prototype.checkVisibility = function (options = {}) {
+  const { display, visibility } = getComputedStyle(this);
+  if (display === "contents") return false;
+  if (options.checkVisibilityCSS && visibility !== "visible") return false;
+  for (let el: Element | null = this; el; el = el.parentElement) {
+    const style = getComputedStyle(el);
+    if (style.display === "none") return false;
+    if (options.checkOpacity && style.opacity === "0") return false;
+  }
+  return true;
+};
+
+// The CSS Custom Highlight API, which jsdom lacks as well.
+class HighlightStub extends Set<AbstractRange> {
+  constructor(...ranges: AbstractRange[]) {
+    super(ranges);
+  }
+}
+(globalThis as unknown as { Highlight: unknown }).Highlight = HighlightStub;
+(CSS as unknown as { highlights: unknown }).highlights = new Map();
+
 // chrome.runtime.onMessage
 type ChromeMessageListener = (
   msg: unknown,
@@ -178,6 +202,8 @@ beforeEach(() => {
   storageMap.clear();
 
   tabsSendMessage.mockClear();
+
+  CSS.highlights.clear();
 
   // Reassigned, not only reset: some tests replace the global.
   fetchStub.mockReset();
