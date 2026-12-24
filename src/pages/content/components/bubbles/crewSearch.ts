@@ -53,7 +53,7 @@ export class Search {
       if (!isForAll) this.hang(start);
       this.lean(start);
     }
-    return this.best ? finish(this.best, this.ground.bounds) : null;
+    return this.best ? finish(this.best, this.ground) : null;
   }
 
   /** On the end of the marker stroke. */
@@ -97,7 +97,7 @@ export class Search {
     const stroke = {
       left: start.x + 4,
       top: ground - 3,
-      right: x + row.width + 7,
+      right: x + row.width,
       bottom: ground + 6,
     };
     const { walls } = this.ground;
@@ -236,12 +236,26 @@ export class Search {
   }
 }
 
-function finish({ start, ground, slots, seen }: Found, bounds: Box): Crew {
+function finish(
+  { start, ground, slots, seen }: Found,
+  { walls, bounds }: Ground
+): Crew {
   const [first] = slots;
   const pose = first.pose as "stand" | "hang" | "lean";
   const middle = (first.box.left + first.box.right) / 2;
+  const feet = Math.max(...seen.map(({ right }) => right));
+  // A little further, if there is room for that.
+  const beyond = {
+    left: feet,
+    top: ground - 3,
+    right: feet + 7,
+    bottom: ground + 6,
+  };
   const end = {
-    stand: Math.max(...seen.map(({ right }) => right)) + 7,
+    stand: Math.min(
+      beyond.right,
+      ...walls.allAt(beyond).map(({ left }) => left - 1)
+    ),
     hang: middle + 15 * first.scale,
     lean: first.box.left + 3,
   }[pose];

@@ -40,10 +40,10 @@ export class Bars {
     for (const bar of this.bars) bar.at = bar.element.getBoundingClientRect();
   }
 
-  /** After something scrolled in one of them. */
-  forgetInkOf(scrolled: Node): void {
+  /** After something scrolled in one of them, or the window has a new size. */
+  forgetInk(scrolled?: Node): void {
     for (const bar of this.bars) {
-      if (bar.element.contains(scrolled)) bar.ink = undefined;
+      if (!scrolled || bar.element.contains(scrolled)) bar.ink = undefined;
     }
   }
 
@@ -68,7 +68,7 @@ export class Bars {
       const { element, at } = bar;
       if (!isColumn(bar) || element.contains(asker)) return [];
       if (!touch(at, theWindow()) || inkOf(bar).length === 0) return [];
-      const { left, right } = shift(around(inkOf(bar)), at.left, 0);
+      const { left, right } = shift(inkOf(bar)[0], at.left, 0);
       // One that is sticky does not leave the element around it.
       const { top, bottom } =
         bar.isFixed || !element.parentElement
@@ -117,12 +117,15 @@ function inkOf(bar: Bar): Box[] {
   return (bar.ink ??= lookAt(bar));
 }
 
-function lookAt({ element, at }: Bar): Box[] {
+function lookAt(bar: Bar): Box[] {
+  const { element, at } = bar;
   if (!isInFront(element, at)) return [];
   const { words, controls, pictures, frames } = survey(element, at);
   const ink = [...words, ...controls, ...pictures, ...frames];
   if (opacityOf(getComputedStyle(element).backgroundColor) > 0.1) ink.push(at);
-  return ink.map((box) => shift(box, -at.left, -at.top));
+  // Nobody stands between the words of a sidebar.
+  const boxes = isColumn(bar) && ink.length > 0 ? [around(ink)] : ink;
+  return boxes.map((box) => shift(box, -at.left, -at.top));
 }
 
 /** False for a backdrop, which is as large as the window, behind the text. */

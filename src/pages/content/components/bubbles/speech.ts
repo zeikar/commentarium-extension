@@ -229,9 +229,11 @@ export class Speech {
 
   private isInSight(spot: Spot): boolean {
     const { crew, covered, frame } = spot;
-    if (covered.slots.some(Boolean)) return false;
+    // The others of a crowd may be under a sidebar.
+    const there = crew!.slots.filter((_, i) => !covered.slots[i]);
+    if (there.length === 0) return false;
     const { x, y } = this.spots.corner(spot);
-    const all = around(crew!.slots.map(({ box }) => box));
+    const all = around(there.map(({ box }) => box));
     // One pixel more, for one that leans in is right at the edge.
     return isInside(shift(all, x, y), grow(inSight(frame), 1));
   }
@@ -267,7 +269,9 @@ export class Speech {
     const { length } = spot.crew!.slots;
     const speakers = isPosted
       ? [latest]
-      : Array.from({ length }, (_, i) => (length - i) % length);
+      : Array.from({ length }, (_, i) => (length - i) % length).filter(
+          (i) => !spot.covered.slots[i]
+        );
     if (speakers.some((who) => tryTo(who, contentOf(spot, who, false)))) {
       return true;
     }

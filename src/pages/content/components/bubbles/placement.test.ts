@@ -160,6 +160,16 @@ describe("the side of a sentence", () => {
     expect(allOf(beside).left).toBeGreaterThan(600);
   });
 
+  it("has a marker that ends before a sidebar", () => {
+    const columns = [{ ...wall, left: 640 }];
+    const crew = placeCrew(["egg"], { ...scene, columns })!;
+    expect(crew.stroke!.solid.right).toBeLessThan(640);
+    // It takes no room from whoever is on it.
+    expect(around(crew.seen).right).toBeGreaterThan(634);
+    const near = { ...scene.near, controls: columns };
+    expect(isStillFree(crew, { ...scene, near })).toBe(true);
+  });
+
   it("is where all of a crowd fit, or else as many as do", () => {
     expect(placeCrew([...SEVEN], scene)!.slots).toHaveLength(7);
     const walled = { ...scene, near: blocked };

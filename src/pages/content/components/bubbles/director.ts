@@ -255,7 +255,7 @@ export class Director {
   }
 
   private readonly onScroll = ({ target }: Event) => {
-    if (target !== document) this.bars.forgetInkOf(target as Node);
+    if (target !== document) this.bars.forgetInk(target as Node);
     clearTimeout(this.restTimer);
     this.restTimer = window.setTimeout(this.requestWork, REST_MS);
     this.requestFrame();
@@ -277,6 +277,7 @@ export class Director {
   /** Every place may be wrong now. Those the reader sees get theirs at once. */
   private rearrange(): void {
     this.isResized = false;
+    this.bars.forgetInk();
     this.follow();
     this.visitors.lookAgain();
     this.moveKeeper();
@@ -447,6 +448,7 @@ export class Director {
     this.spots.change(id, {
       crew: crew && moveCrew(crew, -x, -y),
       marks,
+      edge: frame.bounds.right - x,
       isInRow,
       snore: crew ? snoreAt(crew, near, frame.bounds) : undefined,
       isDark: isOnDark(elementOf(spot)!),
@@ -461,7 +463,10 @@ export class Director {
     }
   }
 
-  /** Whoever has a place keeps it as long as nothing is in the way there. */
+  /**
+   * Whoever has a place keeps it as long as nothing is in the way there. Under
+   * a sidebar only if there is no other.
+   */
   private findPlace(spot: Spot, old: Crew | null, near: Surroundings) {
     const { id, range, comments } = spot.crowd;
     if (!range) {
@@ -475,25 +480,27 @@ export class Director {
       bounds: spot.frame.bounds,
       before: this.spots.poseAbove(spot),
     };
-    if (old && this.counts.get(id) === comments.length) {
-      const { isInRow } = spot;
-      const sentence = measureSentence(range, isInRow)!;
-      if (isStillFree(old, { ...around, sentence })) {
-        return { crew: old, isInRow };
-      }
-    }
-    const found = this.findNewPlace(spot, around);
-    if (!isNew(spot.crowd)) return found;
-    // Whoever has just written something wants to see it there, and not under a
-    // sidebar. If need be that is in front of someone else, who can't go away:
-    // the page would see it.
-    const isGood = ({ crew }: typeof found) =>
+    const isClear = (crew: Crew | null) =>
       crew?.seen.every((box) => !around.columns.some((by) => touch(box, by)));
-    if (isGood(found)) return found;
+    const before = { crew: old, isInRow: spot.isInRow };
+    const canStay =
+      old &&
+      this.counts.get(id) === comments.length &&
+      isStillFree(old, {
+        ...around,
+        sentence: measureSentence(range, spot.isInRow)!,
+      });
+    if (canStay && isClear(old)) return before;
+    const found = this.findNewPlace(spot, around);
+    if (isClear(found.crew)) return found;
+    if (canStay) return before;
+    if (!isNew(spot.crowd)) return found;
+    // Whoever has just written something wants to see it there. If need be that
+    // is in front of someone else, who can't go away: the page would see it.
     const taken = this.spots.takenFrom(spot, { ofPosted: true });
     const instead = this.findNewPlace(spot, { ...around, taken });
     const { crew, isInRow } =
-      !instead.crew || (found.crew && !isGood(instead)) ? found : instead;
+      !instead.crew || (found.crew && !isClear(instead.crew)) ? found : instead;
     // It is never free there, but that is no reason to begin again.
     const isSame = old && crew && isAt(old, crew);
     return { crew: isSame ? old : crew, isInRow };

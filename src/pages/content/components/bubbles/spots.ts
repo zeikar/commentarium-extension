@@ -38,6 +38,7 @@ export interface Spot {
   since?: number; // when it first came into sight
   snore?: { slot: number; x: number; y: number };
   marks: Box[]; // the lines of the sentence, relative like the crew
+  edge: number; // right end of the window or of what scrolls, like that
   isInRow: boolean; // the marker runs on under the other cells of a table
   say: Say | null;
   covered: Covered;
@@ -102,6 +103,7 @@ export class Spots {
         ledge: null,
         crew: null,
         marks: [],
+        edge: 0,
         isInRow: false,
         say: null,
         covered: NOTHING_COVERED,

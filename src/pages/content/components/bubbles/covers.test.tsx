@@ -83,17 +83,65 @@ describe("a sidebar", () => {
   it("leaves alone what the reader has asked for", async () => {
     await openPage();
     await click(creatureOn("Two."));
-    // Over everyone, and too late for them to go elsewhere.
+    // Over everyone, with no other place for them.
     document.body.insertAdjacentHTML(
       "beforeend",
-      `<aside at="60 0 460 700" style="position: sticky">
-        <button at="60 0 460 700"></button>
+      `<aside at="0 0 460 700" style="position: sticky">
+        <button at="0 0 460 700"></button>
       </aside>`
     );
     await wait(2000);
     expect(visible(creatures())).toEqual([creatureOn("Two.")]);
     expect(said()).toEqual(["Same."]);
     expect(visible([bubble()])).toHaveLength(1);
+  });
+});
+
+describe("beside a sidebar", () => {
+  /** What there is in it, on what it scrolls along. */
+  const sidebar = (at: string, words = at) => {
+    document.querySelector("aside")?.remove();
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<aside at="${at}" style="position: sticky">
+        <button at="${words}"></button>
+      </aside>`
+    );
+  };
+
+  it("nobody stays under it who has another place", async () => {
+    await openPage();
+    const before = creatureOn("Two.").getAttribute("style");
+    sidebar("76 0 476 700");
+    await wait(2000);
+    expect(visible(creatures())).toHaveLength(3);
+    expect(creatureOn("Two.").getAttribute("style")).not.toBe(before);
+  });
+
+  it("everyone goes by where it is in a window of another size", async () => {
+    await openPage();
+    sidebar("0 0 476 700");
+    await wait(2000);
+    expect(visible(creatures())).toHaveLength(0);
+    document.querySelector("aside button")!.setAttribute("at", "400 0 476 700");
+    fireEvent(window, new Event("resize"));
+    await wait(100); // and not only after the next pass
+    expect(visible(creatures())).toHaveLength(3);
+  });
+
+  it("the rest of a crowd speaks and says how many are under it", async () => {
+    const seven = Array.from({ length: 7 }, (_, i) => `Number ${i}`);
+    const html = '<button at="0 0 36 5000"></button>'; // not there
+    await openPage({ comments: { "One.": seven }, html });
+    expect(visible(creatures())).toHaveLength(7);
+    expect(shadowRoot.querySelector(".others")).toBeNull();
+    sidebar("150 0 1000 700");
+    await wait(2000);
+    const { length } = visible(creatures());
+    expect(length).toBeGreaterThan(0);
+    expect(length).toBeLessThan(7);
+    const others = shadowRoot.querySelector(".others");
+    expect(others).toHaveTextContent(`+${7 - length}`);
   });
 });
 

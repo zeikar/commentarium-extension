@@ -47,12 +47,8 @@ $settle: cubic-bezier(0.3, 1.35, 0.5, 1);
   color: $ink;
   font: 800 11px/14px $voice;
   cursor: pointer;
-  transform: translate(-62%, -82%);
-
-  // There is nothing beyond the edge of the window.
-  &.lean {
-    transform: translate(-100%, -82%);
-  }
+  // Not beyond the edge of the window.
+  transform: translate(min(-62%, var(--room) - 100%), -82%);
 
   &.from-left {
     transform: translateY(-82%);

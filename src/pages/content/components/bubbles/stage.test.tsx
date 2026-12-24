@@ -207,6 +207,10 @@ describe("asking", () => {
     expect(count).toBeLessThan(4);
     const others = button("Show all 5 comments");
     expect(others).toHaveTextContent(`+${5 - count}`);
+    // It knows where the window ends. The sentence begins at 40px.
+    const { style } = others;
+    const room = parseFloat(style.getPropertyValue("--room"));
+    expect(40 + parseFloat(style.left) + room).toBeCloseTo(1024);
     await click(others);
     expect(shadowRoot.querySelectorAll("li")).toHaveLength(5);
   });

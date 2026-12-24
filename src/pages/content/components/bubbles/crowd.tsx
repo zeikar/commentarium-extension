@@ -54,7 +54,11 @@ export default memo(function CrowdView({
   const { id, comments } = crowd;
   const { speech } = director;
   const { stroke, slots } = spot.crew ? crewFor(spot, say?.who ?? 0) : NO_CREW;
-  const missing = comments.length - slots.length;
+  // Who has no place, or steps aside for a sidebar.
+  const there = slots.filter((_, i) => !covered.slots[i]);
+  const missing = comments.length - there.length;
+  const last = there.findLast(({ pose }) => pose !== "crowd");
+  const isCounted = slots.length <= FRONT || there.length < slots.length;
   const speaker = speakerOf(spot);
   const { isStartled, isOpen } = useFright(say);
 
@@ -128,11 +132,11 @@ export default memo(function CrowdView({
           />
         );
       })}
-      {missing > 0 && slots.length > 0 && slots.length <= FRONT && (
+      {missing > 0 && last && isCounted && (
         <Others
           count={missing}
-          slot={slots[slots.length - 1]}
-          isCovered={covered.slots[slots.length - 1]}
+          slot={last}
+          edge={spot.edge}
           label={`Show all ${comments.length} comments`}
           isExpanded={say?.who === "all"}
           onClick={() => director.poke(id, "all")}
@@ -216,24 +220,26 @@ function useFright(say: Say | null) {
 interface OthersProps {
   count: number;
   slot: Slot; // the last one there is
+  edge: number;
   label: string; // for screen readers
-  isCovered?: boolean;
   isExpanded: boolean;
   onClick: () => void;
 }
 
 /** How many more there are, where nobody in the back shows it. */
 function Others(props: OthersProps) {
-  const { count, slot, label, isCovered, isExpanded, onClick } = props;
+  const { count, slot, edge, label, isExpanded, onClick } = props;
   const { left, right, bottom } = slot.box;
   return (
     <button
-      className={
-        `others ${slot.pose}` +
-        (slot.fromLeft ? " from-left" : "") +
-        (isCovered ? " covered" : "")
+      className={slot.fromLeft ? "others from-left" : "others"}
+      style={
+        {
+          left: slot.fromLeft ? left : right,
+          top: bottom,
+          "--room": `${edge - right}px`,
+        } as CSSProperties
       }
-      style={{ left: slot.fromLeft ? left : right, top: bottom }}
       aria-label={label}
       aria-expanded={isExpanded}
       onClick={onClick}

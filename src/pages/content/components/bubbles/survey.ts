@@ -99,7 +99,7 @@ export function survey(root: Element, region: Box, isNow = false): Surveyed {
     visitAll(element, clip, paper);
   };
 
-  visitAll(root, region, getComputedStyle(root).backgroundColor);
+  visitAll(root, region, paperUnder(root));
   return found;
 }
 
@@ -426,14 +426,14 @@ function isCutOff(range: Range, line: Box): boolean {
   return false;
 }
 
-/** The color a bubble that lies on text clears its surroundings with. */
+/** The color that shows there where nothing else is. */
 export function paperUnder(start: Element): string {
   let element: Element | null = start;
   for (; element; element = element.parentElement) {
     const { backgroundColor } = getComputedStyle(element);
     if (opacityOf(backgroundColor) === 1) return backgroundColor;
   }
-  return "#fff";
+  return "rgb(255, 255, 255)"; // as the browser would write it
 }
 
 function isBox({ left, top, right, bottom }: Box, size = 0.5): boolean {

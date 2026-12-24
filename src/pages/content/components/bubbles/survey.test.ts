@@ -108,6 +108,13 @@ describe("survey", () => {
   });
 });
 
+it("finds no frame where a box has the color of what is under it", () => {
+  const page = (color: string) =>
+    look(`<div at="1 0 300 200" style="background-color: ${color}"></div>`);
+  expect(page("white").frames).toEqual([]);
+  expect(lefts(page("gray").frames)).toEqual([1]);
+});
+
 describe("the ledges", () => {
   const LINE = "1px solid black";
   const ledges = (html: string) =>
