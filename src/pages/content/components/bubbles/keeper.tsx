@@ -1,7 +1,7 @@
 import {
   type CSSProperties,
-  type MouseEvent,
   type ReactNode,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -15,12 +15,11 @@ import type { Slot } from "./crew";
 import type { Director } from "./director";
 import { isOnDark } from "./highlights";
 import { KEEPER_ID } from "./perch";
+import SeenButton from "./seenButton";
 import { setOnEverywhere, setOnSite, setQuiet, siteOf } from "./settings";
 import { shadowRoot } from "./shadowHost";
 import { paperUnder } from "./survey";
-import { isTrustedEvent } from "./trusted";
 import { type Mode, useKeeperMode } from "./useKeeperMode";
-import { useSight } from "./useSight";
 
 const WIDTH = 236; // px, of its bubble
 const PADDING = [16, 12]; // px, left and right of the words, and above and below
@@ -43,6 +42,7 @@ interface KeeperProps {
 export default function Keeper(props: KeeperProps) {
   const { slot, commentCount, introduced, director } = props;
   const element = useRef<HTMLDivElement>(null);
+  const bubble = useRef<HTMLDivElement>(null);
   const { mode, toggle, onPlaced, handlers } = useKeeperMode(
     element,
     introduced
@@ -77,6 +77,7 @@ export default function Keeper(props: KeeperProps) {
       />
       {mode !== "silent" && (
         <KeeperBubble
+          bubbleRef={bubble}
           slot={slot}
           mode={mode}
           director={director}
@@ -87,7 +88,9 @@ export default function Keeper(props: KeeperProps) {
               ? "A stranger left a comment on this page."
               : `Strangers left ${count} on this page.`}
           </p>
-          {mode === "controls" && <Controls {...props} onWake={startle} />}
+          {mode === "controls" && (
+            <Controls {...props} bubble={bubble} onWake={startle} />
+          )}
           <p className="product">
             Commentarium
             {mode === "controls" && (
@@ -113,6 +116,7 @@ function useStartle(): [boolean, () => void] {
 }
 
 interface KeeperBubbleProps {
+  bubbleRef: RefObject<HTMLDivElement>;
   slot: Slot;
   mode: Mode;
   director: Director;
@@ -122,6 +126,7 @@ interface KeeperBubbleProps {
 
 /** Unseen until its size is known, and with that its place. */
 function KeeperBubble({
+  bubbleRef,
   slot,
   mode,
   director,
@@ -149,6 +154,7 @@ function KeeperBubble({
   const tail = place && { x: place.tip.x - box.left, y: place.tip.y - box.top };
   return (
     <div
+      ref={bubbleRef}
       className={
         "bubble block" +
         (place ? "" : " measured") +
@@ -176,13 +182,12 @@ function KeeperBubble({
   );
 }
 
-type ControlsProps = Pick<
-  KeeperProps,
-  "director" | "onOpenPanel" | "onFarewell"
-> & { onWake: () => void };
+type ControlsProps = Pick<KeeperProps, "director" | "onFarewell"> & {
+  bubble: RefObject<Element>;
+  onWake: () => void;
+};
 
-function Controls(props: ControlsProps) {
-  const { director, onWake, onOpenPanel, onFarewell } = props;
+function Controls({ bubble, director, onWake, onFarewell }: ControlsProps) {
   const hide = (where: string, setOn: (on: boolean) => Promise<void>) => {
     void setOn(false);
     onFarewell(
@@ -190,48 +195,52 @@ function Controls(props: ControlsProps) {
         where={where}
         hadFocus={!!shadowRoot.activeElement}
         onUndo={() => void setOn(true)}
-        onOpenPanel={onOpenPanel}
         onDone={() => onFarewell(null)}
       />
     );
   };
   const { hostname } = location;
+  const here = `on ${siteOf(hostname)}`;
   return (
     <>
       <div className="keys">
-        <button
-          onClick={whenTrusted(() => {
+        <SeenButton
+          context={bubble}
+          question="Wake everyone, also on other pages?"
+          onClick={() => {
             onWake();
             director.wakeAll();
             void setQuiet(false);
-          })}
+          }}
         >
           Wake everyone
-        </button>
-        <button
-          onClick={whenTrusted(() => {
+        </SeenButton>
+        <SeenButton
+          context={bubble}
+          question="Keep everyone quiet, also on other pages?"
+          onClick={() => {
             director.quietAll();
             void setQuiet(true);
-          })}
+          }}
         >
           Quiet, please
-        </button>
+        </SeenButton>
       </div>
       <p className="gone">
         <span>Want us gone?</span>
         <SeenButton
-          label="Hide on this site"
-          onOpenPanel={onOpenPanel}
-          onClick={() =>
-            hide(`on ${siteOf(hostname)}`, (on) => setOnSite(hostname, on))
-          }
+          context={bubble}
+          question={`Hide on-page comments ${here}?`}
+          aria-label="Hide on this site"
+          onClick={() => hide(here, (on) => setOnSite(hostname, on))}
         >
           On this site
         </SeenButton>
         {" · "}
         <SeenButton
-          label="Hide everywhere"
-          onOpenPanel={onOpenPanel}
+          context={bubble}
+          question="Hide on-page comments everywhere?"
+          aria-label="Hide everywhere"
           onClick={() => hide("everywhere", setOnEverywhere)}
         >
           Everywhere
@@ -241,54 +250,16 @@ function Controls(props: ControlsProps) {
   );
 }
 
-/** What outlasts the page is only changed by the user, never by a script. */
-function whenTrusted(act: () => void) {
-  return (event: MouseEvent) => {
-    if (isTrustedEvent(event)) act();
-  };
-}
-
-interface SeenButtonProps {
-  label?: string;
-  hasFocus?: boolean; // from the beginning
-  onClick: () => void;
-  onOpenPanel: () => void; // instead of that
-  children: ReactNode;
-}
-
-/**
- * For what no page may trick the reader into. When it can't be sure that they
- * have seen the button, there is the menu in the panel.
- */
-function SeenButton(props: SeenButtonProps) {
-  const { label, hasFocus, onClick, onOpenPanel, children } = props;
-  const button = useRef<HTMLButtonElement>(null);
-  const isSeen = useSight(button);
-  useEffect(() => {
-    if (hasFocus) button.current!.focus({ preventScroll: true });
-  }, []);
-  return (
-    <button
-      ref={button}
-      aria-label={label}
-      onClick={whenTrusted(() => (isSeen() ? onClick() : onOpenPanel()))}
-    >
-      {children}
-    </button>
-  );
-}
-
 interface FarewellProps {
   where: string;
   hadFocus: boolean;
   onUndo: () => void;
-  onOpenPanel: () => void;
   onDone: () => void;
 }
 
 /** The last of us on the page: what has happened, and the way back. */
 function Farewell(props: FarewellProps) {
-  const { where, hadFocus, onUndo, onOpenPanel, onDone } = props;
+  const { where, hadFocus, onUndo, onDone } = props;
   const element = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -309,9 +280,10 @@ function Farewell(props: FarewellProps) {
       <p>
         Hidden {where}.{" "}
         <SeenButton
+          context={element}
+          question={`Show on-page comments ${where}?`}
           hasFocus={hadFocus} // for the one that had it is gone
           onClick={onUndo}
-          onOpenPanel={onOpenPanel}
         >
           Undo
         </SeenButton>

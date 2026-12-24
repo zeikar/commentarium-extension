@@ -311,13 +311,55 @@ describe("the user's clicks", () => {
     }
   );
 
-  it("hide nothing when the page may have hidden the button from them", async () => {
+  // Lying on it, or making it transparent.
+  const hideFromReader = () =>
     vi.spyOn(IntersectionObserver.prototype, "observe").mockReturnValue();
-    const { onOpenPanel } = await openPage();
-    await press("Hide everywhere");
-    expect(await storedSettings()).not.toHaveProperty("offEverywhere");
+
+  it.each([
+    ["Wake everyone", "Wake everyone, also on other pages?"],
+    ["Quiet, please", "Keep everyone quiet, also on other pages?"],
+    ["Hide on this site", "Hide on-page comments on localhost?"],
+    ["Hide everywhere", "Hide on-page comments everywhere?"],
+  ])("need a yes for %s if they may not have seen it", async (name, asked) => {
+    const observe = hideFromReader();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await openPage({ openCount: 1 });
+    vi.mocked(chrome.storage.local.set).mockClear();
+    await press(name);
+    expect(confirm.mock.calls).toEqual([[asked]]);
+    expect(chrome.storage.local.set).not.toHaveBeenCalled();
+    expect(said()).toEqual(["First!"]);
+    // Or anything of what says what it is for.
+    const { className } = observe.mock.lastCall![0];
+    expect(className).toBe("bubble block");
+
+    confirm.mockReturnValue(true);
+    await click(button(name));
+    expect(chrome.storage.local.set).toHaveBeenCalled();
+  });
+
+  it("also need one where the page has only just moved the button", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await openPage();
+    await click(keeper());
+    const elsewhere = new DOMRect(300, 300, 236, 150);
+    vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue(
+      elsewhere
+    );
+    await click(button("Hide everywhere"));
+    expect(confirm).toHaveBeenCalledOnce();
     expect(creatures()).toHaveLength(3);
-    expect(onOpenPanel).toHaveBeenCalledOnce(); // the same is in its menu
+    // By now it has been there for a second.
+    fireEvent.click(button("Hide everywhere"));
+    await wait(100);
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(creatures()).toHaveLength(0);
+
+    await click(button("Undo")); // which is new to the reader
+    expect(confirm.mock.lastCall).toEqual([
+      "Show on-page comments everywhere?",
+    ]);
+    expect(creatures()).toHaveLength(0);
   });
 
   it("in the panel's menu undo it as well", async () => {

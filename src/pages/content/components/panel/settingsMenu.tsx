@@ -1,20 +1,19 @@
-import { useCallback, useState } from "react";
+import { type RefObject, useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { attachClosedRoot } from "../bubbles/closedRoot";
+import SeenButton from "../bubbles/seenButton";
 import {
   type BubbleSettings,
   isOnFor,
   setOnEverywhere,
   setOnSite,
 } from "../bubbles/settings";
-import { isTrustedEvent } from "../bubbles/trusted";
 import styles from "./settingsMenu.scss?inline";
 
 /**
  * The on/off switches and the button that opens them. In a shadow root of
  * their own, because the rest of the header is in the page's DOM: there, the
- * page could read them, or lay one unseen under the visitor's next click or
- * key press and so switch on again what the visitor switched off.
+ * page could read them.
  */
 export default function SettingsMenu({
   settings,
@@ -35,6 +34,7 @@ export default function SettingsMenu({
 
 function Menu({ settings }: { settings: BubbleSettings }) {
   const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
   const onHere = isOnFor(settings, location.hostname);
 
   return (
@@ -54,16 +54,18 @@ function Menu({ settings }: { settings: BubbleSettings }) {
         onClick={() => setOpen(!open)}
       />
       {open && (
-        <div className="commentarium-menu">
+        <div ref={menu} className="commentarium-menu">
           <Toggle
-            label="On-page comments on this site"
+            menu={menu}
+            where="on this site"
             on={onHere}
             // It can't turn anything on while they are off everywhere.
             disabled={settings.offEverywhere}
             onToggle={() => setOnSite(location.hostname, !onHere)}
           />
           <Toggle
-            label="On-page comments everywhere"
+            menu={menu}
+            where="everywhere"
             on={!settings.offEverywhere}
             onToggle={() => setOnEverywhere(settings.offEverywhere)}
           />
@@ -74,25 +76,25 @@ function Menu({ settings }: { settings: BubbleSettings }) {
 }
 
 interface ToggleProps {
-  label: string;
+  menu: RefObject<Element>;
+  where: string;
   on: boolean;
   disabled?: boolean;
   onToggle: () => void;
 }
 
-function Toggle({ label, on, disabled, onToggle }: ToggleProps) {
+function Toggle({ menu, where, on, disabled, onToggle }: ToggleProps) {
   return (
-    <button
+    <SeenButton
+      context={menu}
+      question={`${on ? "Hide" : "Show"} on-page comments ${where}?`}
       className="commentarium-toggle"
       role="switch"
       aria-checked={on}
       disabled={disabled}
-      onClick={(event) => {
-        // Only the user may switch anything back on, never a script.
-        if (isTrustedEvent(event)) onToggle();
-      }}
+      onClick={onToggle}
     >
-      {label}
-    </button>
+      On-page comments {where}
+    </SeenButton>
   );
 }

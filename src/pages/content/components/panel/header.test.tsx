@@ -123,12 +123,15 @@ describe("the user's clicks", () => {
   beforeEach(() => {
     vi.mocked(isTrustedEvent).mockReturnValue(true);
   });
+  const untilSeen = () =>
+    act(() => new Promise((resolve) => setTimeout(resolve, 600)));
 
   it("switch this site off and on", async () => {
     await store({ ...DEFAULTS, offSites: ["other.example"] });
     await openMenu();
     expect(siteToggle()).toBeChecked();
 
+    await untilSeen();
     await click(siteToggle());
     expect(chrome.storage.local.set).toHaveBeenLastCalledWith({
       [SETTINGS_KEY]: { ...DEFAULTS, offSites: ["other.example", HERE] },
@@ -143,10 +146,25 @@ describe("the user's clicks", () => {
     expect(siteToggle()).toBeChecked();
   });
 
+  it("need a yes while the page may have slipped the switch under them", async () => {
+    await store({ ...DEFAULTS, offEverywhere: true });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await openMenu();
+    await click(everywhereToggle()); // as soon as it is there
+    expect(confirm.mock.calls).toEqual([["Show on-page comments everywhere?"]]);
+    expect(chrome.storage.local.set).not.toHaveBeenCalled();
+
+    // Also where Chrome can never tell, as on a page with a filter.
+    confirm.mockReturnValue(true);
+    await click(everywhereToggle());
+    expect(everywhereToggle()).toBeChecked();
+  });
+
   it("switch everywhere off and back on", async () => {
     await openMenu();
     expect(everywhereToggle()).toBeChecked();
 
+    await untilSeen();
     await click(everywhereToggle());
     expect(chrome.storage.local.set).toHaveBeenLastCalledWith({
       [SETTINGS_KEY]: { ...DEFAULTS, offEverywhere: true },
