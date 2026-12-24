@@ -57,7 +57,7 @@ Read and write comments and ratings about the web page you are on, on the page i
 |---|---|
 | `activeTab` | When the user clicks the toolbar button, the extension reads the address of that tab, to open the panel with the comments of that page. |
 | `identity` | Sign-in with Google (chrome.identity.launchWebAuthFlow), when the user chooses it, and sign-out. |
-| `storage` | Keeps on the device: the sign-in, the position of the panel, the on/off settings, and the downloaded list of pages that have comments. |
+| `storage` | Keeps on the device: the position of the panel, the on/off settings, and the downloaded list of pages that have comments. |
 | Host access (content script on all http and https pages) | Comments can be about any web page, so the panel and the comments on the page have to work on all of them. The extension reads a page's text on the device, to find the sentences people have quoted or the one the user selects. Page text is sent only as part of a comment the user posts. |
 | Remote code | No. The panel shows commentarium.app in an iframe. Apart from that, the extension only downloads data: text, numbers and on/off values. |
 
@@ -66,7 +66,7 @@ Read and write comments and ratings about the web page you are on, on the page i
 | Data | What it is, and when it is sent |
 |---|---|
 | Personally identifiable information | Name, email address and basic profile from Google, when the user signs in with it. |
-| Web history | The address of a page, reduced to what [identifies the page](../docs/architecture.md#the-iframe-wrapper). It is sent **without any action of the user** when they open a page that is on the downloaded list of pages that have received comments, and on-page comments are on; a page stays on that list even if its comments were later deleted or hidden. It is also sent when the user opens the panel or moves to another page while it is open, and once more after they post a comment while on-page comments are on. |
+| Web history | The address of a page, reduced to what [identifies the page](../docs/architecture.md#the-iframe-wrapper). It is sent **without any action of the user** when they open a page that is on the downloaded list of pages that have received comments, and on-page comments are on; a page stays on that list even if its comments were later deleted or hidden. It is also sent when the user opens the panel or moves to another page while it is open, once more after they post a comment while on-page comments are on, and again when they turn on-page comments back on while a listed page is open. |
 | Website content | A sentence the user chooses to quote in a comment, up to 32 visible characters before and after it, and where it is on the page. The comment form shows the text before it is posted, and the user can remove the nearby text or all of it. |
 
 **Certifications**: all three. Data is not sold, not used for anything but the single purpose, and not used to judge creditworthiness.

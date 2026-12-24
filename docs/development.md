@@ -24,7 +24,7 @@ Node 22.22.2 or later is required (24.15+ and 26+ also work; see `engines.node` 
 | `npm run dev` | Starts the HMR reload websocket server **and** runs `vite build --watch` with `__DEV__=true`. Output is `dist/`, rebuilt on every save. |
 | `npm run build` | One-shot production build. Runs `tsc --noEmit` first, so type errors fail the build. |
 | `npm run build:watch` | Watch-mode build only (no reload server). Rarely needed directly. |
-| `npm run build:hmr` | Builds the HMR client bundle (`utils/reload/...`) once. `dev` runs this before starting the watcher. |
+| `npm run build:hmr` | Builds the HMR reload server and client (`utils/reload/...`) once. `dev` runs this before starting the watcher; `wss` needs it to have run. |
 | `npm run wss` | Starts the HMR reload websocket server only. Useful if you want to point a separate watcher at it. |
 
 ## Loading the extension

@@ -1,6 +1,6 @@
 # Architecture
 
-What the extension actually does: a panel with the web app in an iframe, creatures on the page that say what people commented there, and a service worker that signs the user in and fetches for both. The rest is boilerplate scaffolding.
+What the extension actually does: a panel with the web app in an iframe, creatures on the page that say what people commented there, and a service worker that signs the user in and fetches the comments for the creatures. The rest is boilerplate scaffolding.
 
 ## High-level
 
@@ -62,7 +62,7 @@ The worker can't do this: without the `tabs` permission `chrome.tabs.onUpdated` 
 - `key={pageUrl}` forces React to unmount/remount the `<iframe>` element when the page changes. This is the cheapest way to guarantee a clean reload — `src=` reassignment can leave the old document loaded under some browser conditions, and history-state pollution becomes possible. (See commit `5932faf` "Optimize iframe URL reload performance" for the prior tradeoff.) Hash-only and dropped-param changes keep the loaded iframe, so a half-written comment survives them.
 - Local `loading` state shows a spinner ([loading.tsx](../src/pages/content/components/iframe/loading.tsx)) above the iframe until `onLoad` fires. The iframe itself is never hidden: it may have to take the keyboard focus before that. The spinner re-shows whenever `pageUrl` changes.
 
-The iframe is **lazy-mounted**: `iframeRendered` is false on initial page load. The iframe doesn't exist until the user opens the panel for the first time on that tab. This avoids a request to `commentarium.app` on every page navigation.
+The iframe is **lazy-mounted**: `iframeRendered` is false on initial page load. The iframe doesn't exist until the user opens the panel for the first time after the page was loaded. This avoids a request to `commentarium.app` on every page navigation.
 
 ## Messaging
 
@@ -92,7 +92,7 @@ The server must not learn which pages people visit. So the worker downloads a li
 
 - **The list** is kept in `chrome.storage.local`. A page view that finds it too old (6 hours, set by the server) starts a new download and goes on with the old one; a timer would need the `alarms` permission. After a failed download the next try is 10 minutes later. Where on-page comments are off everywhere there is no download at all.
 - **A page stays on it for good**, also when its comments were deleted or hidden. A page that has just got its first comment is missing from it for some hours.
-- **The comments** (at most 100, cut at 280 characters; the panel has the rest) are asked for once per page view, and not before the tab is visible. Whatever changes after that shows on the next load, also when a comment is hidden after reports or the server switches everything off.
+- **The comments** (at most 100, cut at 280 characters; the panel has the rest) are asked for once per page view, and again when on-page comments are switched back on, but never before the tab is visible. Whatever changes after that shows on the next load, also when a comment is hidden after reports or the server switches everything off.
 - **The server's `config`** comes with the list and with the comments: how many speak by themselves, how many comments on the whole page get a creature, whether a selection can be commented on (`selectionEnabled`), and whether comments are shown on pages at all (`enabled`). `enabled: false` is the kill switch, see `docs/development.md` in the web repo. Until its next list download, an install still asks about listed pages and gets nothing back.
 - **After a comment was posted in the panel**, and on-page comments are on for that site, the worker reads the page's comments once more, whether the page is on the list or not, and sends the new one to the tab. A reply doesn't count.
 
@@ -107,17 +107,17 @@ A quote is stored as its text, up to 32 characters on either side, and the posit
 
 There is no approximate match. When the sentence has been edited or is gone, the comment has no creature and can only be read in the panel. Comments that resolve to the same range share a sentence, and one marker.
 
-The page's text is read only when there is a quote to look for: on a page with quoted comments, again after the page has changed (never more than 5% of the time), after a selection of 3 to 300 characters, and after a click on a quote in the panel. A page without comments is not even watched for changes.
+The page's text is read only when there is a quote to look for: on a page with quoted comments, again after the page has changed (never more than 5% of the time), after a selection of 3 to 300 characters, and after a click on a quote in the panel. To place the creatures only the position of the text is measured. A page without comments is not even watched for changes while the panel is closed.
 
 ### On someone else's page
 
 - **The page's own elements are never changed.** Sentences are marked with the CSS Custom Highlight API, and the creatures are in a closed shadow root on `<html>`. That is styled by a constructed style sheet, and the font comes as bytes from the bundle, because the page's CSP could forbid a `<style>` or a request.
 - **No creature covers words, links or buttons**, and neither does a bubble that opens by itself. Where there is no room they are smaller, fewer (`+3`) or on the other side, or say "…" until they are asked.
 - **They scroll with the page without a script**, in boxes that lie over the parts of the page that scroll. Moving them in a scroll event would always be a frame late.
-- **A page can't switch anything.** Whatever outlasts the page view needs a real click on something that has been in full sight for half a second (`SeenButton`); otherwise the browser asks. The panel's menu exists only while the panel is open.
+- **A page can't switch anything.** Every setting that outlasts the page view needs a real click on something that has been in full sight for half a second (`SeenButton`); otherwise the browser asks. The panel's menu exists only while the panel is open.
 - **A page must not find out that its visitor has just posted.** It can read the highlights, measure its own layout, search for text and look up what is under a point. So until the next load a new comment gets no highlight and joins nobody, no one else moves for it, and its elements are `inert`; `director.ts` handles clicks on it by their coordinates. The creatures' chunk is loaded with the panel, not with the first comment. `posted.test.tsx` holds all that.
 
-What a page can do: see that the extension is there and which sentences are marked, and remove or cover our elements.
+What a page can do: see that the extension is there, whether the panel is open and which sentences are marked, and remove or cover our elements. The panel's header is in the page's DOM, so a script can also close the panel or drag it, and where it was dragged to is stored.
 
 Accepted: with the panel open, the reader's own creature often finds only a narrow margin and says "…" until it is clicked. A click on its words over a link of the page is swallowed, which a page could notice. Whether the time spent on a new comment can be measured from the page has not been tested.
 
@@ -150,7 +150,7 @@ Manifest declares exactly three ([manifest.ts](../manifest.ts)):
 |---|---|
 | `activeTab` | The tab's address when the toolbar button is clicked, which goes into `toggle` |
 | `identity` | `chrome.identity.launchWebAuthFlow` (+ `getRedirectURL`, `clearAllCachedAuthTokens`) for the Google sign-in flow — see [docs/auth.md](auth.md) |
-| `storage` | `firebase/auth/web-extension`'s persistence backend — Firebase Auth user state survives SW restart. Also the place of the panel, the on-page comment settings and the page list |
+| `storage` | `chrome.storage.local`: the place of the panel, the on-page comment settings and the page list. Not the sign-in: `firebase/auth/web-extension` keeps that in the extension's IndexedDB, where it survives an SW restart |
 
 No `host_permissions`. The content script's `matches: ["http://*/*", "https://*/*"]` is what grants page access for the panel and the creatures — `file://`, `ftp://`, and other non-web schemes are intentionally out of scope. The SW needs none for its two GETs to the web app (`/api/bubbles/pages` and `/api/bubbles?url=`): they are public, go out without credentials, and the server allows any origin to read them. The browser writes the partitioned session cookie via `Set-Cookie: ...; Partitioned` from `commentarium.app`'s server.
 
@@ -164,7 +164,7 @@ Min Chrome version: `114` (when CHIPS — the `Partitioned` cookie attribute —
 src/
 ├── pages/
 │   ├── background/
-│   │   ├── index.ts                  # service worker entry — toolbar button; imports the three below
+│   │   ├── index.ts                  # service worker entry — toolbar button; imports auth, bubbles and welcome
 │   │   ├── auth.ts                   # auth broker — onMessageExternal listener + 5 op handlers
 │   │   ├── firebase.ts               # Firebase web-extension Auth init
 │   │   ├── bubbles/                  # page list, comments of a page, "posted" relay

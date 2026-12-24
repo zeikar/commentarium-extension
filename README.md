@@ -19,7 +19,7 @@ npm run dev                       # build to dist/ in watch mode + HMR reload se
 # → Chrome → chrome://extensions → enable Developer mode → Load unpacked → select dist/
 ```
 
-`npm run build:release` produces the zip you upload to the Chrome Web Store (scrubs the dev `key` field via `cross-env`).
+`npm run build:release` builds the `dist/` for the Chrome Web Store (scrubs the dev `key` field via `cross-env`). CI zips it for a release.
 
 To cut a release: go through the [checklist](docs/development.md#release-checklist), then `npm version patch` (or `minor`) — it tags the commit, and CI builds + publishes a GitHub Release with the zip attached. See [docs/development.md](docs/development.md#releases).
 
