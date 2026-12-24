@@ -126,6 +126,7 @@ describe("App restore-on-mount geometry", () => {
 
 describe("App on-page comment settings", () => {
   it("shows the saved settings in the header menu and follows other tabs", async () => {
+    const attachShadow = vi.spyOn(Element.prototype, "attachShadow");
     const save = (offEverywhere: boolean) =>
       chrome.storage.local.set({
         "commentarium.bubbles.settings": { offEverywhere, offSites: [], quiet: false },
@@ -133,16 +134,24 @@ describe("App on-page comment settings", () => {
     await save(true);
     const { container } = render(<App />);
     await act(async () => {});
-    fireEvent.click(container.querySelector(".commentarium-menu-button")!);
+    expect(attachShadow).not.toHaveBeenCalled(); // comes with the panel
+    act(() => {
+      dispatchChromeMessage({ type: "toggle", url: "https://example.com/" });
+    });
+    const menu = attachShadow.mock.results[0].value as ShadowRoot;
+    fireEvent.click(menu.querySelector(".commentarium-menu-button")!);
 
     const states = () =>
-      [...container.querySelectorAll("[role=switch]")].map((toggle) =>
+      [...menu.querySelectorAll("[role=switch]")].map((toggle) =>
         toggle.getAttribute("aria-checked"),
       );
     expect(states()).toEqual(["false", "false"]);
 
     await act(() => save(false));
     expect(states()).toEqual(["true", "true"]);
+
+    fireEvent.click(container.querySelector(".commentarium-close-button")!);
+    expect(menu.childElementCount).toBe(0);
   });
 });
 

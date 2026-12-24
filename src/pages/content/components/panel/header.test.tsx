@@ -4,7 +4,7 @@ import {
   cleanup,
   fireEvent,
   render,
-  screen,
+  within,
 } from "@testing-library/react";
 import { useBubbleSettings } from "../bubbles/settings";
 import { isTrustedEvent } from "../bubbles/trusted";
@@ -22,10 +22,11 @@ const store = (value: unknown) =>
 
 const onClose = vi.fn();
 
-function HeaderWithSettings() {
+function HeaderWithSettings({ shown = true }) {
   return (
     <Header
       settings={useBubbleSettings()}
+      shown={shown}
       onClick={onClose}
       onDragPointerDown={() => {}}
     />
@@ -40,12 +41,17 @@ async function openMenu() {
   return container;
 }
 
+// The only way into a closed root is the return value of the call.
+const attachShadow = vi.spyOn(Element.prototype, "attachShadow");
+const menu = () =>
+  within(attachShadow.mock.results.at(-1)!.value as unknown as HTMLElement);
+
 const menuButton = () =>
-  screen.getByRole("button", { name: "On-page comment settings" });
+  menu().getByRole("button", { name: "On-page comment settings" });
 const siteToggle = () =>
-  screen.getByRole("switch", { name: "On-page comments on this site" });
+  menu().getByRole("switch", { name: "On-page comments on this site" });
 const everywhereToggle = () =>
-  screen.getByRole("switch", { name: "On-page comments everywhere" });
+  menu().getByRole("switch", { name: "On-page comments everywhere" });
 
 const click = (element: HTMLElement) =>
   act(async () => {
@@ -54,6 +60,7 @@ const click = (element: HTMLElement) =>
 
 beforeEach(() => {
   onClose.mockClear();
+  attachShadow.mockClear();
 });
 
 afterEach(() => {
@@ -61,8 +68,33 @@ afterEach(() => {
   vi.mocked(isTrustedEvent).mockReset();
 });
 
-describe("clicks made by the host page's scripts", () => {
-  it("change no setting", async () => {
+describe("the host page", () => {
+  it("can neither read nor reach the switches", async () => {
+    const container = await openMenu();
+    expect(everywhereToggle()).toBeChecked();
+
+    expect(container.querySelector("[role=switch]")).toBeNull();
+    const host = container.querySelector(".commentarium-close-button + *")!;
+    expect(host.shadowRoot).toBeNull();
+    expect(host.outerHTML).toBe("<div></div>");
+  });
+
+  it("has nothing to lay under a click while the panel is closed", async () => {
+    const { container, rerender } = render(<HeaderWithSettings shown={false} />);
+    expect(attachShadow).not.toHaveBeenCalled();
+
+    rerender(<HeaderWithSettings />);
+    fireEvent.click(menuButton());
+    rerender(<HeaderWithSettings shown={false} />);
+    expect(menu().queryByRole("button")).toBeNull();
+    expect(container.querySelector(".commentarium-close-button + *")).toBeNull();
+
+    // Opened again, it does not start with the switches out.
+    rerender(<HeaderWithSettings />);
+    expect(menuButton()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("changes no setting with a click made by a script", async () => {
     await store({ ...DEFAULTS, offEverywhere: true, offSites: [HERE] });
     await openMenu();
     await click(everywhereToggle());
@@ -130,20 +162,13 @@ describe("the menu", () => {
 
     fireEvent.click(menuButton());
     expect(menuButton()).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("switch")).toBeNull();
+    expect(menu().queryByRole("switch")).toBeNull();
   });
 
   it("closes on a click beside it, without closing the panel", async () => {
-    const container = await openMenu();
-    fireEvent.click(container.querySelector(".commentarium-menu-backdrop")!);
-    expect(screen.queryByRole("switch")).toBeNull();
+    await openMenu();
+    fireEvent.click(menuButton().previousElementSibling!);
+    expect(menu().queryByRole("switch")).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it("is closed together with the panel", async () => {
-    const container = await openMenu();
-    fireEvent.click(container.querySelector(".commentarium-close-button")!);
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("switch")).toBeNull();
   });
 });

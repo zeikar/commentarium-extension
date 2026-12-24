@@ -274,6 +274,7 @@ export default function App() {
       <div className={className} style={style}>
         <Header
           settings={bubbleSettings}
+          shown={shown}
           onClick={() => setShown(false)}
           onDragPointerDown={headerDrag.onPointerDown}
         />
