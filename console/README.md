@@ -22,6 +22,8 @@ Small creatures stand by the sentences people commented on. A couple of them spe
 Too much company? Click the pink creature in the bottom left corner. It sends everyone to sleep, or hides them on one site or everywhere.
 
 What is sent: when you open a page that people have commented on, its address goes to commentarium.app by itself, so that the comments can appear. The extension finds out on your device which pages those are, from a list it downloads. The address of any other page is only sent while the panel is open. Where you hide the creatures, no address is sent by itself.
+
+Credits for the screenshots: photos by Agelaia (CC BY 4.0) and H. Osadnik (CC BY-SA 3.0), text from Wikipedia (CC BY-SA 4.0), films by the Blender Foundation (CC BY).
 ```
 
 ## Links
@@ -33,13 +35,32 @@ What is sent: when you open a page that people have commented on, its address go
 
 | Slot | File | Size |
 |---|---|---|
-| Screenshot 1 | [screenshot-1-write.png](screenshot-1-write.png) | 1280x800 |
-| Screenshot 2 | [screenshot-2-video.png](screenshot-2-video.png) | 1280x800 |
-| Screenshot 3 | [screenshot-3-article.png](screenshot-3-article.png) | 1280x800 |
+| Screenshot 1 | [screenshot-1-creatures.png](screenshot-1-creatures.png) | 1280x800 |
+| Screenshot 2 | [screenshot-2-select.png](screenshot-2-select.png) | 1280x800 |
+| Screenshot 3 | [screenshot-3-yours.png](screenshot-3-yours.png) | 1280x800 |
+| Screenshot 4 | [screenshot-4-anywhere.png](screenshot-4-anywhere.png) | 1280x800 |
+| Screenshot 5 | [screenshot-5-quiet.png](screenshot-5-quiet.png) | 1280x800 |
 | Small promo tile | [small-promo-tile.png](small-promo-tile.png) | 440x280 |
 | Marquee promo tile | [marquee-promo-tile.png](marquee-promo-tile.png) | 1400x560 |
 
-Comments in the screenshots are demo data. These show only the panel. Before 0.4.0 goes to the store, new ones are needed: the first should show creatures on a page, and one the button on a selected sentence.
+The screenshots show the real extension on saved copies of real pages. The comments are demo data. Take new ones when what they show changes. The licences of what is on the pages ask for the credits at the end of the description:
+
+- 1: [Sourdough Bread Loaf](https://commons.wikimedia.org/wiki/File:Sourdough_Bread_Loaf.jpg) by Agelaia, CC BY 4.0
+- 5: [Graphiurus spec](https://commons.wikimedia.org/wiki/File:Graphiurus_spec_-murinus-1.jpg) by H. Osadnik, CC BY-SA 3.0
+- 1 and 5: text from Wikipedia, CC BY-SA 4.0
+- 4: Big Buck Bunny and the other open films by the Blender Foundation, CC BY
+
+The tiles are drawn in [small-promo-tile.html](small-promo-tile.html) and [marquee-promo-tile.html](marquee-promo-tile.html). Their creatures are copies and don't follow the extension's. To render them after a change, in this folder (macOS, Chrome, ImageMagick):
+
+```bash
+tile() {
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --user-data-dir="$(mktemp -d)" \
+    --hide-scrollbars --force-device-scale-factor=4 --window-size=$2,$3 --screenshot="$PWD/$1.png" "file://$PWD/$1.html"
+  magick $1.png -alpha off -resize $2x$3 -strip PNG24:$1.png
+}
+tile small-promo-tile 440 280
+tile marquee-promo-tile 1400 560
+```
 
 ## Privacy disclosures
 
