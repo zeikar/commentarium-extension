@@ -1,6 +1,6 @@
 {
   "name": "Commentarium",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "See comments on the page itself, next to the words they are about. Select a sentence to add yours, or rate the page in the panel.",
   "license": "MIT",
   "repository": {
