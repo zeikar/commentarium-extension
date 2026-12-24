@@ -37,7 +37,7 @@ The manifest is generated from [manifest.ts](../manifest.ts) by a vite plugin un
 
 [src/pages/content/components/panel/app.tsx](../src/pages/content/components/panel/app.tsx) renders:
 
-- A fixed-position container (`.commentarium-view`), docked to the right at first. The user can drag and resize it; [geometry.ts](../src/pages/content/components/panel/geometry.ts) keeps it on the screen and stores where it was. It slides in and out by its `transform`.
+- A fixed-position container (`.commentarium-view`), docked to the right at first. The user can drag and resize it; [geometry.ts](../src/pages/content/components/panel/geometry.ts) keeps it on the screen and stores where it was. It slides in and out by its `transform`, and is `visibility: hidden` while closed, so that restoring its place or widening the window never shows it moving ([style.scss](../src/pages/content/style.scss)).
 - A header with the drag grip, the close button and the menu with the on/off switches.
 - The iframe (lazy-mounted when the panel opens for the first time).
 - The layer for what is on the page itself, see [On-page comments](#on-page-comments).
