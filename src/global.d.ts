@@ -9,6 +9,12 @@ declare namespace chrome {
 // tree-shake out of release bundles.
 declare global {
   const __DEV__: boolean;
+
+  interface Window {
+    // The Navigation API, which this TypeScript doesn't know yet. Only the
+    // part that panel/app.tsx uses.
+    readonly navigation: EventTarget;
+  }
 }
 
 declare module "virtual:reload-on-update-in-background-script" {

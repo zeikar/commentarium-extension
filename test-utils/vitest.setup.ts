@@ -34,6 +34,18 @@ class HighlightStub extends Set<AbstractRange> {
 (globalThis as unknown as { Highlight: unknown }).Highlight = HighlightStub;
 (CSS as unknown as { highlights: unknown }).highlights = new Map();
 
+// Scrolling and measuring need layout too. Everything is at the top left.
+Element.prototype.scrollIntoView = vi.fn();
+window.scrollBy = vi.fn();
+Range.prototype.getBoundingClientRect = () => new DOMRect();
+
+// chrome.runtime.sendMessage: the content script's question to the worker. A
+// failed lookup shows nothing, so a test that wants comments answers it.
+const failLookup = async (_msg: unknown): Promise<unknown> => ({
+  status: "error",
+});
+const runtimeSendMessage = vi.fn(failLookup);
+
 // chrome.runtime.onMessage
 type ChromeMessageListener = (
   msg: unknown,
@@ -167,6 +179,7 @@ const fetchStub = vi.fn(rejectFetch);
 (globalThis as unknown as { chrome: unknown }).chrome = {
   runtime: {
     id: "stub-extension-id",
+    sendMessage: runtimeSendMessage,
     onMessage: { addListener: onMessageAddListener, removeListener: onMessageRemoveListener },
     onMessageExternal: { addListener: onMessageExternalAddListener, removeListener: onMessageExternalRemoveListener },
   },
@@ -225,7 +238,17 @@ beforeEach(() => {
 
   tabsSendMessage.mockClear();
 
+  runtimeSendMessage.mockReset();
+  runtimeSendMessage.mockImplementation(failLookup);
+
+  vi.mocked(Element.prototype.scrollIntoView).mockClear();
+  vi.mocked(window.scrollBy).mockClear();
+
   CSS.highlights.clear();
+
+  // The Navigation API, which jsdom lacks. Tests fire `currententrychange`
+  // themselves after changing the address.
+  Object.assign(window, { navigation: new EventTarget() });
 
   // Reassigned, not only reset: some tests replace the global.
   fetchStub.mockReset();

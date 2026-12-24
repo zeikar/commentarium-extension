@@ -1,0 +1,10 @@
+// For the inside of the shadow root only (shadowHost.ts). ::highlight() rules
+// style the page's own text, so they are in ../../style.scss.
+//
+// A page rule that matches the host, like `* { color: red }`, wins over
+// :host. What must look a certain way is set on the elements inside.
+:host {
+  all: initial;
+  // Out of the flow, so that it takes no room at the end of the page.
+  position: absolute;
+}

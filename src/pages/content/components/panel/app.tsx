@@ -1,6 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useBubbleSettings } from "../bubbles/settings";
+import type { CommentAnchor } from "@pages/background/bubbles/api";
+import BubbleLayer, { type FocusAnchor } from "../bubbles/layer";
+import { isOnFor, useBubbleSettings } from "../bubbles/settings";
 import IFrame from "../iframe";
+import { toPageUrl } from "../iframe/pageUrl";
 import Header from "./header";
 import { usePointerDrag } from "./usePointerDrag";
 import {
@@ -14,7 +17,11 @@ import {
   writeRectDebounced,
 } from "./geometry";
 
+const NO_ANCHORS: CommentAnchor[] = [];
+
 export default function App() {
+  const [pageUrl, setPageUrl] = useState(() => toPageUrl(location.href));
+
   const [iframeRendered, setIframeRendered] = useState(false);
   const [shown, setShown] = useState(false);
   const [url, setUrl] = useState("");
@@ -24,6 +31,7 @@ export default function App() {
   const [restored, setRestored] = useState(false);
 
   const bubbleSettings = useBubbleSettings();
+  const focusRef = useRef<FocusAnchor>(null);
 
   // latestRectRef is the synchronous source of truth for geometry — handlers
   // and effects read it instead of the (possibly stale) rect state.
@@ -52,6 +60,22 @@ export default function App() {
     }
     setShown((prevShown) => !prevShown);
     setUrl(newUrl);
+  }, []);
+
+  const openPanel = useCallback(() => {
+    setIframeRendered(true);
+    setShown(true);
+    setUrl(location.href);
+  }, []);
+
+  // The only place where the content script notices navigation. Sites that
+  // replace the page without loading a new one don't start it again.
+  useEffect(() => {
+    const onNavigate = () => setPageUrl(toPageUrl(location.href));
+    window.navigation.addEventListener("currententrychange", onNavigate);
+    return () => {
+      window.navigation.removeEventListener("currententrychange", onNavigate);
+    };
   }, []);
 
   // Message listener always references latest state through ref
@@ -175,14 +199,23 @@ export default function App() {
     : undefined;
 
   return (
-    <div className={className} style={style}>
-      <Header
-        settings={bubbleSettings}
-        onClick={() => setShown(false)}
-        onDragPointerDown={headerDrag.onPointerDown}
+    <>
+      <div className={className} style={style}>
+        <Header
+          settings={bubbleSettings}
+          onClick={() => setShown(false)}
+          onDragPointerDown={headerDrag.onPointerDown}
+        />
+        {iframeRendered && <IFrame url={url} />}
+        <div className="commentarium-resize-handle" {...resizeDrag} />
+      </div>
+      <BubbleLayer
+        pageUrl={pageUrl}
+        on={isOnFor(bubbleSettings, location.hostname)}
+        onOpenPanel={openPanel}
+        postedAnchors={NO_ANCHORS}
+        focusRef={focusRef}
       />
-      {iframeRendered && <IFrame url={url} />}
-      <div className="commentarium-resize-handle" {...resizeDrag} />
-    </div>
+    </>
   );
 }

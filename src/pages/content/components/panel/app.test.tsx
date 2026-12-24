@@ -1,8 +1,12 @@
-import { describe, it, expect, type Mock } from "vitest";
-import { render, act, fireEvent } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi, type Mock } from "vitest";
+import { render, act, cleanup, fireEvent } from "@testing-library/react";
 import App from "./app";
+import BubbleLayer from "../bubbles/layer";
 import { dispatchChromeMessage } from "../../../../../test-utils/vitest.setup";
 import { defaultRect, clampRect, rectToTransform, STORAGE_KEY } from "./geometry";
+
+// Real, but its props can be read.
+vi.mock("../bubbles/layer", { spy: true });
 
 describe("App message listener stability", () => {
   it("registers exactly once and does not re-register when shown toggles", () => {
@@ -129,6 +133,68 @@ describe("App on-page comment settings", () => {
 
     await act(() => save(false));
     expect(states()).toEqual(["true", "true"]);
+  });
+});
+
+describe("App on-page comments", () => {
+  afterEach(() => {
+    cleanup();
+    history.replaceState(null, "", "/");
+  });
+
+  const saveSettings = (settings: { offEverywhere?: true; offSites?: string[] }) =>
+    chrome.storage.local.set({ "commentarium.bubbles.settings": settings });
+
+  const askedAbout = () =>
+    (chrome.runtime.sendMessage as unknown as Mock).mock.calls.map(
+      ([msg]) => msg.url,
+    );
+
+  const navigate = (path: string) =>
+    act(async () => {
+      history.pushState(null, "", path);
+      window.navigation.dispatchEvent(new Event("currententrychange"));
+    });
+
+  it("looks up this page by its trimmed address", async () => {
+    history.replaceState(null, "", "/article?id=7&token=s3cret#part");
+    render(<App />);
+    await act(async () => {});
+    expect(askedAbout()).toEqual([`${location.origin}/article?id=7`]);
+  });
+
+  it.each([{ offEverywhere: true as const }, { offSites: [location.hostname] }])(
+    "sends nothing with %j saved, also before the settings are read",
+    async (settings) => {
+      await saveSettings(settings);
+      render(<App />); // reading them takes until after its first effects
+      expect(askedAbout()).toEqual([]);
+      await navigate("/next");
+      expect(askedAbout()).toEqual([]);
+    },
+  );
+
+  it("looks up the next page, but not a change that stays on the page", async () => {
+    render(<App />);
+    await act(async () => {});
+    await navigate("/next");
+    await navigate("/next?utm_source=x");
+    await navigate("/next#part");
+    expect(askedAbout()).toEqual([
+      `${location.origin}/`,
+      `${location.origin}/next`,
+    ]);
+  });
+
+  it("lets the layer open the panel, and never close it", async () => {
+    const { container } = render(<App />);
+    await act(async () => {});
+    const { onOpenPanel } = vi.mocked(BubbleLayer).mock.lastCall![0];
+    for (let i = 0; i < 2; i++) {
+      act(() => onOpenPanel());
+      expect(container.querySelector(".commentarium-view")).toHaveClass("open");
+      expect(container.querySelector("iframe")).not.toBeNull();
+    }
   });
 });
 
