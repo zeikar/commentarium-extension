@@ -13,10 +13,14 @@
   animation: pop-up 0.32s linear;
 }
 
+// Chrome counts words among what the page shows ("largest contentful paint") by
+// the size at which it first draws them, and not while their opacity is 0. So
+// they begin as a speck, or our time would be in the site's figures and the
+// page could tell when its visitor has posted.
 @keyframes pop-up {
   from {
-    transform: scale(0.2) rotate(-4deg);
-    opacity: 0;
+    transform: scale(0.01) rotate(-4deg);
+    opacity: 0.01;
     animation-timing-function: cubic-bezier(0.2, 0.8, 0.4, 1);
   }
   30% {
@@ -161,11 +165,11 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  user-select: text;
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-behavior: smooth;
   scroll-snap-type: y mandatory;
-  user-select: text;
   scrollbar-width: thin;
   scrollbar-color: #b9b4ab transparent;
 }

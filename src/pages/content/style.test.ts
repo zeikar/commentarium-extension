@@ -64,3 +64,14 @@ it("lets only the words of the bubble in use be selected and copied", () => {
   const text = document.querySelector(".text")!;
   expect(canBeSelected).toEqual([text, text.querySelector("b")]);
 });
+
+it("opens every bubble as a speck, or the page's loading time would be ours", () => {
+  // Chrome counts words by the size at which it first draws them, but not yet
+  // while their opacity is 0.
+  const [, first] = /@keyframes pop-up \{\s*from \{([^}]*)\}/.exec(bubbles)!;
+  expect(first).toContain("scale(0.01)");
+  expect(first).toContain("opacity: 0.01");
+  const [, reduced] = bubbles.split("(prefers-reduced-motion: reduce)");
+  expect(reduced).toMatch(/\.bubble[^{]*\{\s*animation: pop-up 1ms !important/);
+  expect(bubbles).not.toMatch(/\.bubble\.settled[^}]*animation: none/);
+});

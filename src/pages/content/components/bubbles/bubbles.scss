@@ -134,9 +134,12 @@ $voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold", system-ui,
 @import "./keeper.scss";
 @import "./selectionButton.scss";
 
-.bubble.settled,
 .settled :is(.clip, .pop, .stroke, .quoted, .trail) {
   animation: none;
+}
+
+.bubble.settled {
+  animation-duration: 1ms; // only the speck that pop-up begins with
 }
 
 // Under a header or a sidebar of the page.
@@ -159,5 +162,9 @@ $voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold", system-ui,
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+
+  .bubble:not(.measured) {
+    animation: pop-up 1ms !important;
   }
 }
