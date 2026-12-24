@@ -11,7 +11,14 @@ import { type BubbleSize, bubbleSizes } from "./bubbleSize";
 import { headOf, moveCrew } from "./crew";
 import { isNew } from "./groups";
 import { type Surroundings, wordsAndControls } from "./placement";
-import { crewFor, inSight, type Say, type Spot, type Spots } from "./spots";
+import {
+  crewFor,
+  heard,
+  inSight,
+  type Say,
+  type Spot,
+  type Spots,
+} from "./spots";
 import { ledgeLine, linesOf, survey } from "./survey";
 import type { PageComment } from "./usePageBubbles";
 
@@ -65,9 +72,9 @@ export class Speech {
 
   /** Someone was clicked. Whoever is speaking already goes back to sleep. */
   poke(id: string, who: number | "all"): void {
-    const say = this.spots.get(id)?.say;
-    const isHeard = say?.place && !("hush" in say.content);
-    if (isHeard && say.who === who) this.sleep(id);
+    const spot = this.spots.get(id);
+    // One whose bubble has stepped aside is not heard, and gets another.
+    if (spot && heard(spot) && spot.say!.who === who) this.sleep(id);
     else this.speak(id, who);
   }
 

@@ -73,6 +73,30 @@ describe("who is there", () => {
       parseFloat(before) + LINE
     );
   });
+
+  it("follows it when that grows in a page that doesn't", async () => {
+    const [resizes, observed] = [new Set<ResizeObserverCallback>(), new Set()];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resizes.add(callback);
+        }
+        observe = (element: Element) => observed.add(element);
+        disconnect = () => observed.clear();
+      }
+    );
+    const html =
+      '<img at="0 0 300 0"><section><p at="40 100 520 120">Two.</p></section>';
+    await openPage({ comments: { "Two.": ["Same."] }, html });
+    const before = parseFloat(crowdOn("Two.").style.top);
+    // One that has loaded late.
+    expect(observed).toContain(document.querySelector("img"));
+    document.querySelector("p")!.setAttribute("at", "40 300 520 320");
+    for (const callback of resizes) callback([], null!);
+    expect(parseFloat(crowdOn("Two.").style.top)).toBe(before + 200);
+    vi.unstubAllGlobals();
+  });
 });
 
 describe("who speaks without being asked", () => {
@@ -211,6 +235,12 @@ describe("the pointer", () => {
     fireEvent.pointerDown(document.body);
     expect(host).toHaveAttribute("inert");
     fireEvent.pointerUp(document.body);
+    expect(host).not.toHaveAttribute("inert");
+    // Let go over a frame, which only the next move tells.
+    fireEvent.pointerDown(document.body);
+    fireEvent.pointerMove(document.body, { buttons: 1 });
+    expect(host).toHaveAttribute("inert");
+    fireEvent.pointerMove(document.body);
     expect(host).not.toHaveAttribute("inert");
     fireEvent.pointerDown(host);
     expect(host).not.toHaveAttribute("inert");

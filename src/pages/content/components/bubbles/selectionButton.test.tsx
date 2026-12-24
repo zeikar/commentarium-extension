@@ -156,6 +156,16 @@ describe("the button is not there", () => {
     fireEvent.pointerUp(document.body);
     await wait(300);
     expect(asker()).toBeInTheDocument();
+
+    // The page gets no event for that over a frame, like the panel.
+    fireEvent.pointerDown(document.body);
+    await select("Three.");
+    fireEvent.pointerMove(document.body, { buttons: 1 });
+    await wait(300);
+    expect(asker()).toBeUndefined();
+    fireEvent.pointerMove(document.body);
+    await wait(300);
+    expect(asker()).toBeInTheDocument();
   });
 });
 

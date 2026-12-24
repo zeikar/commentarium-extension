@@ -15,6 +15,7 @@ import type { CommentAnchor } from "@pages/background/bubbles/api";
 import { buildTextIndex } from "./anchor";
 import BubbleLayer, { type FocusAnchor } from "./layer";
 import { shadowRoot } from "./shadowHost";
+import type { StageProps } from "./stage";
 import type { AddPosted } from "./usePageBubbles";
 
 // Real, but countable.
@@ -22,9 +23,16 @@ vi.mock("./anchor", { spy: true });
 
 // The creatures (stage.test.tsx), which this only has to load in time.
 const loadStage = vi.hoisted(() => vi.fn());
-vi.mock("./stage", () => {
+const onCrowds = vi.hoisted(() => vi.fn()); // what they do after a pass
+vi.mock("./stage", async () => {
   loadStage();
-  return { default: () => null };
+  const { useEffect } = await import("react");
+  return {
+    default: ({ crowds }: StageProps) => {
+      useEffect(() => void onCrowds(), [crowds]);
+      return null;
+    },
+  };
 });
 
 const PAGE = "https://example.com/article";
@@ -250,9 +258,15 @@ describe("watching", () => {
     expect(buildTextIndex).toHaveBeenCalledTimes(2);
     expect(marked()).toEqual(["It rains"]);
 
+    onCrowds.mockImplementationOnce(() => vi.advanceTimersByTime(100));
     clock().data = "2";
     await wait(1000);
     expect(buildTextIndex).toHaveBeenCalledTimes(3);
+    clock().data = "3"; // the creatures took their time as well
+    await wait(1900);
+    expect(buildTextIndex).toHaveBeenCalledTimes(3);
+    await wait(100);
+    expect(buildTextIndex).toHaveBeenCalledTimes(4);
   });
 
   it("follows edits, class changes and resizes", async () => {

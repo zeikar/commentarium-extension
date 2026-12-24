@@ -231,8 +231,9 @@ export class Director {
   // ---- keeping up with the page ----
 
   /**
-   * All elements around the sentences: one of them grows when the page does. The
-   * outermost in any case, for only that one can zoom the page.
+   * All elements around the sentences, and all that is next to them: one of
+   * those grows whenever something above a sentence does. The outermost in any
+   * case, for only that one can zoom the page.
    */
   private watch(): void {
     this.resizes.disconnect();
@@ -244,6 +245,9 @@ export class Director {
       while (element && !watched.has(element)) {
         watched.add(element);
         this.resizes.observe(element);
+        // One that is as high as the window does not grow with what is in it.
+        const inside = element === documentElement ? [] : element.children;
+        for (const child of inside) this.resizes.observe(child);
         this.moves.observe(element, { attributeFilter: ["style", "class"] });
         element = element.parentElement;
       }

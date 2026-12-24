@@ -1,8 +1,15 @@
 import { host } from "./shadowHost";
 import { isTrustedEvent } from "./trusted";
 
-// After a context menu some systems don't tell when the button is let go.
-const PRESSES = ["pointerdown", "pointerup", "pointercancel", "contextmenu"];
+const PRESSES = [
+  "pointerdown",
+  "pointerup",
+  "pointercancel",
+  // After a context menu some systems don't tell when the button is let go, and
+  // none does when that is over a frame, like the panel.
+  "contextmenu",
+  "pointermove",
+];
 // Before the page can keep any of it to itself.
 const EARLY = { capture: true, passive: true };
 
@@ -13,7 +20,8 @@ const EARLY = { capture: true, passive: true };
  */
 export function letDragsThrough(): () => void {
   const onPress = (event: Event) => {
-    const { type, target } = event;
+    const { type, target, buttons } = event as PointerEvent;
+    if (type === "pointermove" && buttons > 0) return;
     if (!isTrustedEvent(event)) return;
     host.toggleAttribute("inert", type === "pointerdown" && target !== host);
   };

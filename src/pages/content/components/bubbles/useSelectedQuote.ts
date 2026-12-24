@@ -44,7 +44,9 @@ export function useSelectedQuote(
       forget();
       wait();
     };
-    const onPointer = ({ type }: Event) => {
+    const onPointer = ({ type, buttons }: PointerEvent) => {
+      // Nothing tells when the button is let go over a frame, like the panel.
+      if (type === "pointermove" && (!isPressed || buttons > 0)) return;
       isPressed = type === "pointerdown";
       wait();
     };
@@ -66,7 +68,12 @@ export function useSelectedQuote(
     // Before the page can keep any of it to itself.
     const early = { capture: true, passive: true, signal };
     document.addEventListener("selectionchange", onSelectionChange, { signal });
-    for (const type of ["pointerdown", "pointerup", "pointercancel"]) {
+    for (const type of [
+      "pointerdown",
+      "pointermove",
+      "pointerup",
+      "pointercancel",
+    ] as const) {
       document.addEventListener(type, onPointer, early);
     }
     document.addEventListener("scroll", onScroll, early);

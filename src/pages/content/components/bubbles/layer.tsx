@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import type { CommentAnchor } from "@pages/background/bubbles/api";
 import { buildTextIndex, resolveAnchor } from "./anchor";
 import { type Crowd, findCrowds, isNew } from "./groups";
@@ -156,7 +157,8 @@ function useCrowds(
       const { comments, cornerCount } = latest.current;
       const crowds = findCrowds(comments, cornerCount);
       markSentences(crowds);
-      setCrowds(crowds);
+      // With all that the director does about it.
+      flushSync(() => setCrowds(crowds));
       lastPassMs.current = performance.now() - startedAt;
     }, Math.max(PASS_DELAY_MS, PASS_REST_FACTOR * lastPassMs.current));
   }, []);

@@ -42,6 +42,20 @@ describe("a header", () => {
     await scrollUnder(document.querySelector("div")!);
   });
 
+  it("hides also a bubble, but not from who asks for it", async () => {
+    await openPage({ html: BAR, openCount: 1 });
+    document.querySelector("div")!.setAttribute("at", "0 50 1024 90");
+    window.scrollY = 50;
+    fireEvent.scroll(document);
+    await wait(100);
+    expect(visible([bubble()])).toEqual([]);
+    expect(visible(creatures())).toHaveLength(3);
+    await click(creatureOn("One."));
+    expect(visible([bubble()])).toHaveLength(1);
+    await click(creatureOn("One."));
+    expect(said()).toEqual([]);
+  });
+
   it("does so in a web component as well", async () => {
     class Bar extends HTMLElement {
       connectedCallback() {
