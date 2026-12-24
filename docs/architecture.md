@@ -124,7 +124,7 @@ Accepted: with the panel open, the reader's own creature often finds only a narr
 
 ### Settings
 
-"Off on this site", "off everywhere", "quiet" and whether the keeper has introduced itself are in `chrome.storage.local`, and every open tab follows a change at once. Until they have been read they count as off, because an address that was sent can't be taken back. "Quiet" only puts the creatures to sleep: addresses of listed pages are still sent.
+"Off on this site", "off everywhere", "quiet" and whether the keeper has introduced itself are in `chrome.storage.local`, and every open tab follows a change at once. Until they have been read they count as off, because an address that was sent can't be taken back. A tab that was open while Chrome updated the extension can't save them any more; whoever tries is told to reload the page. "Quiet" only puts the creatures to sleep: addresses of listed pages are still sent.
 
 ## The welcome page
 

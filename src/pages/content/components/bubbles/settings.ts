@@ -34,18 +34,15 @@ export function setIntroduced(): Promise<void> {
 }
 
 // Starts from what is stored, not from what a tab shows: a tab that could not
-// read the settings would otherwise overwrite them.
+// read the settings would otherwise overwrite them. Rejects when they can't be
+// read or written, as in a tab from before an update of the extension.
 async function update(
   change: (stored: BubbleSettings) => Partial<BubbleSettings>
 ): Promise<void> {
-  try {
-    const stored = await readSettings();
-    await chrome.storage.local.set({
-      [SETTINGS_KEY]: { ...stored, ...change(stored) },
-    });
-  } catch (e) {
-    if (__DEV__) console.log("[settings] write failed", e);
-  }
+  const stored = await readSettings();
+  await chrome.storage.local.set({
+    [SETTINGS_KEY]: { ...stored, ...change(stored) },
+  });
 }
 
 export async function readSettings(): Promise<BubbleSettings> {

@@ -195,13 +195,14 @@ type ControlsProps = Pick<KeeperProps, "director" | "onFarewell"> & {
 };
 
 function Controls({ front, director, onWake, onFarewell }: ControlsProps) {
-  const hide = (where: string, setOn: (on: boolean) => Promise<void>) => {
-    void setOn(false);
+  const hide = async (where: string, setOn: (on: boolean) => Promise<void>) => {
+    const hadFocus = !!shadowRoot.activeElement;
+    await setOn(false);
     onFarewell(
       <Farewell
         where={where}
-        hadFocus={!!shadowRoot.activeElement}
-        onUndo={() => void setOn(true)}
+        hadFocus={hadFocus}
+        onUndo={() => setOn(true)}
         onDone={() => onFarewell(null)}
       />
     );
@@ -217,7 +218,7 @@ function Controls({ front, director, onWake, onFarewell }: ControlsProps) {
           onClick={() => {
             onWake();
             director.wakeAll();
-            void setQuiet(false);
+            return setQuiet(false);
           }}
         >
           Wake everyone
@@ -227,7 +228,7 @@ function Controls({ front, director, onWake, onFarewell }: ControlsProps) {
           question="Keep everyone quiet, also on other pages?"
           onClick={() => {
             director.quietAll();
-            void setQuiet(true);
+            return setQuiet(true);
           }}
         >
           Quiet, please
@@ -260,7 +261,7 @@ function Controls({ front, director, onWake, onFarewell }: ControlsProps) {
 interface FarewellProps {
   where: string;
   hadFocus: boolean;
-  onUndo: () => void;
+  onUndo: () => Promise<void>;
   onDone: () => void;
 }
 

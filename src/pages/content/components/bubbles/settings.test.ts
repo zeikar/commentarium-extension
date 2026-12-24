@@ -175,7 +175,7 @@ describe("writing", () => {
     vi.mocked(chrome.storage.local.get).mockImplementationOnce(async () => {
       throw new Error("no storage");
     });
-    await setQuiet(true);
+    await expect(setQuiet(true)).rejects.toThrow("no storage");
     expect(chrome.storage.local.set).not.toHaveBeenCalled();
   });
 });

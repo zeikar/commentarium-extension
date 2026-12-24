@@ -80,7 +80,7 @@ interface ToggleProps {
   where: string;
   on: boolean;
   disabled?: boolean;
-  onToggle: () => void;
+  onToggle: () => Promise<void>;
 }
 
 function Toggle({ menu, where, on, disabled, onToggle }: ToggleProps) {

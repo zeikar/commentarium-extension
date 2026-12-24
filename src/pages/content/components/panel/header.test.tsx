@@ -160,6 +160,18 @@ describe("the user's clicks", () => {
     expect(everywhereToggle()).toBeChecked();
   });
 
+  it("say so when they could not be saved", async () => {
+    const alert = vi.spyOn(window, "alert").mockReturnValue();
+    await openMenu();
+    await untilSeen();
+    vi.mocked(chrome.storage.local.get).mockImplementationOnce(async () => {
+      throw new Error("Extension context invalidated.");
+    });
+    await click(everywhereToggle());
+    expect(alert).toHaveBeenCalledOnce();
+    expect(everywhereToggle()).toBeChecked();
+  });
+
   it("switch everywhere off and back on", async () => {
     await openMenu();
     expect(everywhereToggle()).toBeChecked();

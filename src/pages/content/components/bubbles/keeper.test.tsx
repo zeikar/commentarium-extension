@@ -484,6 +484,28 @@ describe("the user's clicks", () => {
     expect(creatures()).toHaveLength(3);
   });
 
+  it.each([
+    "Wake everyone",
+    "Quiet, please",
+    "Hide on this site",
+    "Hide everywhere",
+  ])("%s claim nothing when that could not be saved", async (name) => {
+    const alert = vi.spyOn(window, "alert").mockReturnValue();
+    await openPage();
+    // As after an update of the extension under an open page.
+    vi.mocked(chrome.storage.local.get).mockImplementationOnce(async () => {
+      throw new Error("Extension context invalidated.");
+    });
+    await press(name);
+    expect(alert.mock.calls).toEqual([
+      [
+        "Commentarium could not save this. Reload the page first, then try again.",
+      ],
+    ]);
+    expect(shadowRoot.querySelector("[role=status]")).toBeNull();
+    expect(creatures()).toHaveLength(3);
+  });
+
   it("in the panel's menu undo it as well", async () => {
     await openPage();
     await press("Hide everywhere");

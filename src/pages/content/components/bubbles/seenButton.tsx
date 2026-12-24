@@ -11,7 +11,7 @@ interface SeenButtonProps extends ComponentPropsWithoutRef<"button"> {
   context: RefObject<HTMLElement>; // all of what says what the button is for
   question: string;
   hasFocus?: boolean; // from the beginning
-  onClick: () => void;
+  onClick: () => Promise<void>; // rejects when it could not be saved
 }
 
 /**
@@ -32,11 +32,19 @@ export default function SeenButton({
   useEffect(() => {
     if (hasFocus) button.current!.focus({ preventScroll: true });
   }, []);
+  const save = () =>
+    onClick().catch((e) => {
+      if (__DEV__) console.log("[settings] write failed", e);
+      // As when Chrome has updated the extension while this page was open.
+      alert(
+        "Commentarium could not save this. Reload the page first, then try again."
+      );
+    });
   return (
     <button
       ref={button}
       onClick={(event) => {
-        if (isTrustedEvent(event) && (isSeen() || confirm(question))) onClick();
+        if (isTrustedEvent(event) && (isSeen() || confirm(question))) save();
       }}
       {...props}
     />

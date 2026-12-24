@@ -91,7 +91,10 @@ function useIntroduction(mode: Mode, introduced: boolean, change: Change) {
   const [told, setTold] = useState<boolean>();
 
   useEffect(() => {
-    if (told && !introduced) void setIntroduced();
+    if (!told || introduced) return;
+    setIntroduced().catch((e) => {
+      if (__DEV__) console.log("[settings] write failed", e);
+    });
   }, [told, introduced]);
 
   useEffect(() => {
