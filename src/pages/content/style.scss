@@ -41,6 +41,9 @@
   overflow: hidden;
   border: 0;
   border-radius: 12.8px;
+  // Pages with a transition on every element would keep the iframe hidden for a
+  // moment after the panel has opened, too late for it to take the focus.
+  transition: none;
 }
 
 .commentarium-view.dragging .commentarium-iframe-container {
