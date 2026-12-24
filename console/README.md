@@ -9,7 +9,7 @@ These come from the uploaded zip, not the dashboard: the name is `DISPLAY_NAME` 
 ## Description
 
 ```
-See what people wrote about a web page, on the page itself.
+Comment on any web page, and see what others wrote, on the page itself.
 
 Small creatures stand by the sentences people commented on. A couple of them speak up when you get there. The others sleep until you click them.
 
