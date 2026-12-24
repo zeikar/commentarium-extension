@@ -15,6 +15,11 @@ declare global {
     // part that panel/app.tsx uses.
     readonly navigation: EventTarget;
   }
+
+  // Nor does it know scroll-driven animations.
+  class ScrollTimeline extends AnimationTimeline {
+    constructor(options: { source: Element; axis: "x" | "y" });
+  }
 }
 
 declare module "virtual:reload-on-update-in-background-script" {

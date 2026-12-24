@@ -1,43 +1,52 @@
-import { type CSSProperties, useRef } from "react";
-import {
-  type BubbleContent,
-  outline,
-  type Point,
-  splitShouts,
-} from "./bubbleShape";
+import { useRef } from "react";
+import { type BubbleContent, outline, splitShouts } from "./bubbleShape";
+import type { BubblePlace } from "./bubblePlacement";
 import type { BubbleSize } from "./bubbleSize";
 import { Drawing } from "./creature";
 import { creatureFor, FACE_SCALE } from "./creatureShapes";
 
-interface BubbleProps {
+export interface BubbleProps {
   content: BubbleContent;
-  size: BubbleSize; // of this content, from measureBubble
-  left: number;
-  top: number;
-  tip: Point; // of the tail, by the head of the one who speaks
+  place: BubblePlace;
+  steps?: Steps; // to the other comments on the same sentence
+  isCovered?: boolean; // by something it must not be seen on
+  isSettled?: boolean; // it popped up before
   onShow: () => void; // the reader asked to see what "…" or "more" stands for
   onClose: () => void;
   onOpenPanel: () => void;
 }
 
+interface Steps {
+  at: number; // this comment, counted from 1
+  count: number;
+  onStep: (by: 1 | -1) => void;
+}
+
 /** What a creature says. It pops up when it is mounted. */
 export default function Bubble({
   content,
-  size,
-  left,
-  top,
-  tip,
+  place,
+  steps,
+  isCovered,
+  isSettled,
   onShow,
   onClose,
   onOpenPanel,
 }: BubbleProps) {
+  const { size, box, tip, tools, covers } = place;
+  const { left, top } = box;
   const { kind, width, height } = size;
   const tail = { x: tip.x - left, y: tip.y - top };
   const d = outline(width, height, tail, kind);
   const hush = "hush" in content;
   return (
     <div
-      className={`bubble ${kind}`}
+      className={
+        `bubble ${kind}` +
+        (covers ? " over-words" : "") +
+        (isCovered ? " covered" : "") +
+        (isSettled ? " settled" : "")
+      }
       role="group"
       aria-label="Comment"
       style={{
@@ -68,7 +77,15 @@ export default function Bubble({
         )}
       </div>
       {!hush && (
-        <div className={tail.y > height ? "tools above" : "tools"}>
+        <div
+          className="tools"
+          style={{
+            left: tools.left - left,
+            top: tools.top - top,
+            width: tools.right - tools.left,
+          }}
+        >
+          {steps && <StepButtons {...steps} />}
           <button className="open-panel" onClick={() => onOpenPanel()}>
             Open in panel
           </button>
@@ -79,6 +96,26 @@ export default function Bubble({
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+function StepButtons({ at, count, onStep }: Steps) {
+  return (
+    <div className="steps">
+      <button aria-label="Previous comment" onClick={() => onStep(-1)}>
+        <svg viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M6.5 1.5L3 5l3.5 3.5" />
+        </svg>
+      </button>
+      <span>
+        {at}/{count}
+      </span>
+      <button aria-label="Next comment" onClick={() => onStep(1)}>
+        <svg viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M3.5 1.5L7 5 3.5 8.5" />
+        </svg>
+      </button>
     </div>
   );
 }
@@ -118,9 +155,8 @@ interface ListProps {
   size: BubbleSize;
 }
 
-function List({ comments, size: { innerWidth, rows } }: ListProps) {
+function List({ comments, size: { innerWidth, further = 0 } }: ListProps) {
   const list = useRef<HTMLUListElement>(null);
-  const further = comments.length - (rows ?? comments.length);
   const toTheEnd = () => list.current?.scrollTo(0, list.current.scrollHeight);
   return (
     <>

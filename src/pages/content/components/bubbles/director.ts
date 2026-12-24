@@ -1,0 +1,330 @@
+import { around, shift, touch } from "./boxes";
+import { Bars } from "./bars";
+import type { Box } from "./bubbleShape";
+import { creatureFor } from "./creatureShapes";
+import type { Crowd } from "./groups";
+import { isOnDark } from "./highlights";
+import { type Crew, MOST_DRAWN, moveCrew } from "./crew";
+import {
+  isStillFree,
+  placeCrew,
+  type Scene,
+  type Sentence,
+  snoreAt,
+  type Surroundings,
+} from "./placement";
+import { ScrollFrames } from "./scrollFrame";
+import { lookAround, Speech } from "./speech";
+import {
+  type Covered,
+  NOTHING_COVERED,
+  speakerOf,
+  type Spot,
+  Spots,
+} from "./spots";
+import { measureSentence, paperUnder } from "./survey";
+
+const REST_MS = 150; // without scrolling, before one begins to speak
+const LATEST_MS = 120; // for work that finds no idle time
+
+/**
+ * Finds a place for every crowd near the window and keeps it there while the
+ * page moves. It runs only after something has moved, and leaves what is not
+ * urgent to idle time.
+ */
+export class Director {
+  readonly speech: Speech;
+
+  private readonly spots = new Spots();
+  private readonly frames: ScrollFrames;
+  private readonly bars = new Bars();
+  private readonly elements = new Map<string, HTMLElement>();
+  private readonly outlines = new Map<string, string>(); // of the sentences
+  private readonly unchecked = new Set<string>();
+  private readonly folded = new Set<string>(); // sentences out of sight
+  private readonly resizes = new ResizeObserver(() => this.follow());
+
+  private isResized = false;
+  private frameRequest = 0;
+  private idleRequest = 0;
+  private restTimer = 0;
+
+  constructor(
+    root: ShadowRoot,
+    private readonly onChange: (drawn: Spot[]) => void
+  ) {
+    this.frames = new ScrollFrames(root);
+    this.speech = new Speech(root, this.spots, this.bars);
+    document.addEventListener("scroll", this.onScroll, {
+      capture: true, // for the elements that scroll
+      passive: true,
+    });
+    window.addEventListener("resize", this.onResize);
+  }
+
+  dispose(): void {
+    document.removeEventListener("scroll", this.onScroll, { capture: true });
+    window.removeEventListener("resize", this.onResize);
+    this.resizes.disconnect();
+    cancelAnimationFrame(this.frameRequest);
+    cancelIdleCallback(this.idleRequest);
+    clearTimeout(this.restTimer);
+    this.frames.remove();
+  }
+
+  /** After every pass over the page (layer.tsx), also with the same crowds. */
+  update(crowds: Crowd[]): void {
+    this.spots.update(crowds, ({ range }) =>
+      this.frames.around(range.startContainer.parentElement!)
+    );
+    this.frames.keepOnly(new Set(this.spots.all().map(({ frame }) => frame)));
+    for (const { id } of crowds) this.unchecked.add(id);
+    this.watch(crowds);
+    this.bars.find();
+    this.follow();
+    this.requestWork();
+  }
+
+  /** The element of a crowd, which is moved without rendering it again. */
+  attach(id: string, element: HTMLElement | null): void {
+    if (element) this.elements.set(id, element);
+    else this.elements.delete(id);
+    this.move(id);
+  }
+
+  /** Shows what has changed. */
+  emit(): void {
+    if (!this.spots.isChanged) return;
+    this.spots.isChanged = false;
+    const { drawn } = this.spots;
+    this.onChange(this.spots.all().filter(({ crowd }) => drawn.has(crowd.id)));
+  }
+
+  // ---- keeping up with the page ----
+
+  /** All elements around the sentences: one of them grows when the page does. */
+  private watch(crowds: Crowd[]): void {
+    this.resizes.disconnect();
+    const watched = new Set<Element>();
+    for (const { range } of crowds) {
+      let element = range.startContainer.parentElement;
+      while (element && !watched.has(element)) {
+        watched.add(element);
+        this.resizes.observe(element);
+        element = element.parentElement;
+      }
+    }
+  }
+
+  private readonly onScroll = ({ target }: Event) => {
+    if (target !== document) this.bars.forgetInkOf(target as Node);
+    clearTimeout(this.restTimer);
+    this.restTimer = window.setTimeout(this.requestWork, REST_MS);
+    this.requestFrame();
+  };
+
+  private readonly onResize = () => {
+    this.isResized = true;
+    this.requestFrame();
+  };
+
+  private requestFrame(): void {
+    this.frameRequest ||= requestAnimationFrame(() => {
+      this.frameRequest = 0;
+      if (this.isResized) this.rearrange();
+      else this.keepUp();
+    });
+  }
+
+  /** Every place may be wrong now. Those the reader sees get theirs at once. */
+  private rearrange(): void {
+    this.isResized = false;
+    this.follow();
+    for (const spot of this.spots.all()) {
+      this.unchecked.add(spot.crowd.id);
+      if (spot.crew && this.spots.isWithin(spot, 0)) this.place(spot);
+    }
+    this.keepUp();
+  }
+
+  /** Puts everyone back to their sentences, before the next frame is drawn. */
+  private follow(): void {
+    this.frames.sync();
+    for (const { crowd, frame } of this.spots.all()) {
+      const { id, range } = crowd;
+      const lines = [...range.getClientRects()].filter((r) => r.width > 0.5);
+      if (lines.length === 0) continue;
+      const [first, last] = [lines[0], lines[lines.length - 1]];
+      const { x, y } = frame.origin;
+      this.spots.corners.set(id, { x: first.left - x, y: first.top - y });
+      this.move(id);
+
+      const outline = [last.right - first.left, last.bottom - first.top];
+      const key = `${lines.length} ${outline.map(Math.round)}`;
+      if (key !== this.outlines.get(id) || this.folded.has(id)) {
+        this.outlines.set(id, key);
+        this.unchecked.add(id);
+      }
+    }
+    this.keepUp();
+  }
+
+  private move(id: string): void {
+    const element = this.elements.get(id);
+    const corner = this.spots.corners.get(id);
+    if (!element || !corner) return;
+    element.style.left = `${corner.x}px`;
+    element.style.top = `${corner.y}px`;
+  }
+
+  /** Runs in every frame while the page scrolls, so it does next to nothing. */
+  private keepUp(): void {
+    this.frames.sync();
+    this.bars.read();
+    for (const spot of this.spots.all()) {
+      if (this.isWaiting(spot)) this.requestWork();
+      if (this.isDrawn(spot)) this.stepAside(spot);
+    }
+    this.emit();
+  }
+
+  /**
+   * Only those in the window are drawn. It takes a little more to go than to
+   * come, or some would do both all the time.
+   */
+  private isDrawn(spot: Spot): boolean {
+    const { drawn } = this.spots;
+    const { id } = spot.crowd;
+    const wasDrawn = drawn.has(id);
+    const isDrawn =
+      !!spot.crew && this.spots.isWithin(spot, wasDrawn ? 0.5 : 0.1);
+    if (isDrawn === wasDrawn) return isDrawn;
+    if (isDrawn) {
+      drawn.add(id);
+      this.spots.change(id, { since: spot.since ?? performance.now() });
+    } else {
+      drawn.delete(id);
+      this.spots.isChanged = true;
+    }
+    return isDrawn;
+  }
+
+  /** From what stays in the window while the page scrolls (bars.ts). */
+  private stepAside(spot: Spot): void {
+    const { stroke, slots } = spot.crew!;
+    const bubble = spot.say?.place;
+    const boxes = slots.map(({ box }) => box);
+    if (stroke) boxes.push(stroke.solid);
+    if (bubble) boxes.push(bubble.box);
+    const { x, y } = this.spots.corner(spot);
+    const ink = this.bars
+      .inkIn(shift(around(boxes), x, y), spot.frame.element)
+      .map((box) => shift(box, -x, -y));
+    if (ink.length === 0 && spot.covered === NOTHING_COVERED) return;
+
+    const isCovered = (box: Box) => ink.some((other) => touch(box, other));
+    const covered: Covered = {
+      slots: slots.map(({ box }) => isCovered(box)),
+      stroke: !!stroke && isCovered(stroke.solid),
+      // One that covers words already goes only with the one who speaks.
+      bubble: !!bubble && !bubble.covers && isCovered(bubble.box),
+    };
+    if (bubble && covered.slots[speakerOf(spot)]) covered.bubble = true;
+    if (`${Object.values(covered)}` === `${Object.values(spot.covered)}`)
+      return;
+    this.spots.change(spot.crowd.id, { covered });
+  }
+
+  // ---- finding places ----
+
+  private readonly requestWork = () => {
+    this.idleRequest ||= requestIdleCallback(this.work, { timeout: LATEST_MS });
+  };
+
+  /** One place at a time, so that a frame can come in between. */
+  private readonly work = () => {
+    this.idleRequest = 0;
+    this.frames.sync();
+    const next = this.nextWaiting();
+    if (next) {
+      this.place(next);
+      this.requestWork();
+    } else {
+      const pause = this.speech.open();
+      if (pause !== undefined) {
+        clearTimeout(this.restTimer);
+        this.restTimer = window.setTimeout(this.requestWork, pause);
+      }
+    }
+    this.keepUp();
+  };
+
+  /** For a place, which it should have before the reader gets there. */
+  private isWaiting(spot: Spot): boolean {
+    return this.unchecked.has(spot.crowd.id) && this.spots.isWithin(spot, 1);
+  }
+
+  /** The one closest to the middle of the window. */
+  private nextWaiting(): Spot | undefined {
+    const distance = (spot: Spot) =>
+      Math.abs(this.spots.corner(spot).y - window.innerHeight / 2);
+    return this.spots
+      .all()
+      .filter((spot) => this.isWaiting(spot))
+      .sort((a, b) => distance(a) - distance(b))[0];
+  }
+
+  private place(spot: Spot): void {
+    const { crowd, frame } = spot;
+    const { id, range } = crowd;
+    this.unchecked.delete(id);
+    if (!measureSentence(range)) {
+      this.folded.add(id);
+      this.spots.change(id, { crew: null });
+      return;
+    }
+    this.folded.delete(id);
+
+    const near = lookAround(spot);
+    const { x, y } = this.spots.corner(spot);
+    const old = spot.crew && moveCrew(spot.crew, x, y);
+    const { crew, rest, isInRow } = this.findPlace(spot, old, near);
+    this.spots.change(id, {
+      crew: crew && moveCrew(crew, -x, -y),
+      rest,
+      isInRow,
+      snore: crew ? snoreAt(crew, near, frame.bounds) : undefined,
+      isDark: isOnDark(range),
+      paper: paperUnder(range),
+    });
+    this.speech.settle(id, near, crew === old);
+  }
+
+  /** Whoever has a place keeps it as long as nothing is in the way there. */
+  private findPlace(spot: Spot, old: Crew | null, near: Surroundings) {
+    const { range, comments } = spot.crowd;
+    const sceneOf = (sentence: Sentence): Scene => ({
+      sentence,
+      near,
+      taken: this.spots.takenFrom(spot, { withBubbles: true }),
+      bounds: spot.frame.bounds,
+      before: this.spots.poseAbove(spot),
+    });
+    if (old) {
+      const { isInRow } = spot;
+      const sentence = measureSentence(range, isInRow)!;
+      if (isStillFree(old, sceneOf(sentence))) {
+        return { crew: old, rest: sentence.rest, isInRow };
+      }
+    }
+    const shapes = comments
+      .slice(0, MOST_DRAWN)
+      .map(({ id }) => creatureFor(id).shape);
+    for (const isInRow of [false, true]) {
+      const sentence = measureSentence(range, isInRow)!;
+      const crew = placeCrew(shapes, sceneOf(sentence));
+      if (crew) return { crew, rest: sentence.rest, isInRow };
+    }
+    return { crew: null, rest: null, isInRow: false };
+  }
+}

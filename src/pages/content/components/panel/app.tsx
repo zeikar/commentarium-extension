@@ -266,6 +266,7 @@ export default function App() {
       <BubbleLayer
         pageUrl={pageUrl}
         on={on}
+        quiet={bubbleSettings.quiet}
         onOpenPanel={openPanel}
         focusRef={focusRef}
       />

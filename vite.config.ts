@@ -98,6 +98,20 @@ export default defineConfig(({ mode, command }) => {
       environment: "jsdom",
       globals: false,
       setupFiles: ["./test-utils/vitest.setup.ts"],
+      // All of them but idle callbacks. By a mistake of theirs the fake timers
+      // can start those but not cancel them.
+      fakeTimers: {
+        toFake: [
+          "Date",
+          "performance",
+          "setTimeout",
+          "clearTimeout",
+          "setInterval",
+          "clearInterval",
+          "requestAnimationFrame",
+          "cancelAnimationFrame",
+        ],
+      },
       // Skip git worktrees created by superpowers skills (.gitignored already).
       // Without this, vitest descends into .worktrees/<branch>/ and runs the
       // shadow copy of the suite — including stale tests from merged branches.

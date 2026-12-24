@@ -6,7 +6,23 @@
 :host {
   all: initial;
   // Out of the flow, so that it takes no room at the end of the page.
-  position: absolute;
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  z-index: 2147483646 !important; // the panel is one higher
+  display: block !important;
+}
+
+// Whoever shows the page itself in full screen means it to be bare. Anything
+// else in full screen is above this without our help.
+:host-context(:fullscreen) {
+  display: none !important;
+}
+
+@media print {
+  :host {
+    display: none !important;
+  }
 }
 
 $ink: #141210;
@@ -16,8 +32,79 @@ $focus: #2f64ff;
 $voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold", system-ui,
   "Apple SD Gothic Neo", sans-serif;
 
+// ---- the boxes that move with the page (scrollFrame.ts) ----
+
+.content,
+.scroll-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none; // only creatures and bubbles are in the way
+}
+
+.scroll-frame {
+  overflow: clip;
+}
+
+// The page must not become wider when a bubble pops up at its edge.
+.page {
+  overflow-x: clip;
+}
+
+.spot {
+  position: absolute;
+}
+
+// ---- the marker (stroke.ts) ----
+
+.stroke {
+  position: absolute;
+  animation: draw 0.17s ease-out;
+}
+
+@keyframes draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+// The same as in ../../style.scss, where the other end of it is.
+.stroke stop {
+  stop-color: #ffe14d;
+}
+
+.dark .near {
+  stop-color: #7d5800;
+}
+
+.dark .far {
+  stop-color: #f2b21c;
+}
+
 @import "./creature.scss";
+@import "./creatureMoods.scss";
 @import "./bubble.scss";
+
+.bubble.settled,
+.settled :is(.clip, .pop, .stroke) {
+  animation: none;
+}
+
+// Under a header or a sidebar of the page.
+.creature,
+.bubble,
+.stroke {
+  transition: opacity 0.12s;
+}
+
+.covered {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s, visibility 0s 0.12s;
+}
 
 @media (prefers-reduced-motion: reduce) {
   * {

@@ -72,7 +72,7 @@ Chrome extensions don't load content scripts as ES modules. The workaround is in
 import("./components/panel");  // dynamic import — bundled into a single chunk
 ```
 
-If you split the React entry into multiple top-level chunks, the dynamic-import boundary is also where vite splits — keep the entry as a single dynamic import.
+Every dynamic import is a chunk of its own, so the ones inside the panel are for what most pages never need: the creatures (`import("./stage")` in [bubbles/layer.tsx](../src/pages/content/components/bubbles/layer.tsx)) are only loaded on a page with comments. `utils/plugins/custom-dynamic-import.ts` keeps Vite's helper for such imports out of the entry, which would get an `export` from it and not run at all.
 
 ### CSS cache invalidation
 

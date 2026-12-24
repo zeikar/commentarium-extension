@@ -1,15 +1,20 @@
 import {
+  type ComponentType,
   useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
   useRef,
+  useState,
 } from "react";
-import { createPortal } from "react-dom";
-import type { CommentAnchor } from "@pages/background/bubbles/api";
+import type {
+  BubbleComment,
+  CommentAnchor,
+} from "@pages/background/bubbles/api";
 import { buildTextIndex, resolveAnchor } from "./anchor";
-import { setHighlight } from "./highlights";
-import { shadowRoot } from "./shadowHost";
+import { type Crowd, findCrowds } from "./groups";
+import { isOnDark, setHighlight } from "./highlights";
+import type { StageProps } from "./stage";
 import { usePageBubbles } from "./usePageBubbles";
 
 const PASS_DELAY_MS = 1000;
@@ -26,6 +31,7 @@ export type FocusAnchor = (anchor: CommentAnchor) => boolean;
 interface BubbleLayerProps {
   pageUrl: string;
   on: boolean; // the settings, for this site
+  quiet: boolean; // nobody speaks without being asked
   onOpenPanel: (anchor?: CommentAnchor) => void;
   focusRef: React.Ref<FocusAnchor>;
 }
@@ -37,24 +43,53 @@ interface BubbleLayerProps {
 export default function BubbleLayer({
   pageUrl,
   on,
+  quiet,
+  onOpenPanel,
   focusRef,
 }: BubbleLayerProps) {
-  const { comments } = usePageBubbles(pageUrl, on);
-
-  const anchors = useMemo(
-    () => comments.flatMap(({ anchor }) => anchor ?? []),
+  const { comments, config } = usePageBubbles(pageUrl, on);
+  const quoting = useMemo(
+    () => comments.filter(({ anchor }) => anchor),
     [comments]
   );
-  useSentenceMarks(anchors);
+  const crowds = useCrowds(quoting);
+  const Stage = useStage(quoting.length > 0);
 
   useImperativeHandle(focusRef, () => focusAnchor, []);
 
-  return createPortal(null, shadowRoot);
+  if (!Stage || !config || crowds.length === 0) return null;
+  return (
+    <Stage
+      crowds={crowds}
+      openCount={config.openCount}
+      quiet={quiet}
+      onOpenPanel={onOpenPanel}
+    />
+  );
 }
 
-/** Keeps the quoted sentences marked while the page changes under them. */
-function useSentenceMarks(anchors: CommentAnchor[]) {
-  const latest = useRef(anchors);
+/** The part with the creatures. Most pages never need it. */
+function useStage(isNeeded: boolean): ComponentType<StageProps> | null {
+  const [Stage, setStage] = useState<ComponentType<StageProps> | null>(null);
+  useEffect(() => {
+    if (!isNeeded) return;
+    import("./stage").then(
+      (module) => setStage(() => module.default),
+      // The extension was updated under an open page, and the file is gone.
+      (e) => {
+        if (__DEV__) console.log("[bubbles] no stage", e);
+      }
+    );
+  }, [isNeeded]);
+  return isNeeded ? Stage : null;
+}
+
+const NOBODY: Crowd[] = [];
+
+/** Finds the quoted sentences and marks them, again whenever the page changes. */
+function useCrowds(comments: BubbleComment[]): Crowd[] {
+  const [found, setFound] = useState({ comments, crowds: NOBODY });
+  const latest = useRef(comments);
   const pendingPass = useRef<number>();
   const lastPassMs = useRef(0);
 
@@ -64,25 +99,22 @@ function useSentenceMarks(anchors: CommentAnchor[]) {
     pendingPass.current ??= window.setTimeout(() => {
       pendingPass.current = undefined;
       const startedAt = performance.now();
-      const index = buildTextIndex();
-      const ranges = latest.current.map((a) => resolveAnchor(a, index));
-      setHighlight(
-        "commentarium-quote",
-        ranges.filter((range) => range !== null)
-      );
+      const crowds = findCrowds(latest.current);
+      markSentences(crowds);
+      setFound({ comments: latest.current, crowds });
       lastPassMs.current = performance.now() - startedAt;
     }, Math.max(PASS_DELAY_MS, PASS_REST_FACTOR * lastPassMs.current));
   }, []);
 
   useEffect(() => {
-    latest.current = anchors;
-    if (anchors.length > 0) requestPass();
-  }, [anchors, requestPass]);
+    latest.current = comments;
+    if (comments.length > 0) requestPass();
+  }, [comments, requestPass]);
 
   // Most pages have nothing to mark. They are not watched and never scanned.
-  const hasAnchors = anchors.length > 0;
+  const hasComments = comments.length > 0;
   useEffect(() => {
-    if (!hasAnchors) return;
+    if (!hasComments) return;
     const observer = new MutationObserver((records) => {
       if (!records.every(isOwnChange)) requestPass();
     });
@@ -99,9 +131,22 @@ function useSentenceMarks(anchors: CommentAnchor[]) {
       window.removeEventListener("resize", requestPass);
       window.clearTimeout(pendingPass.current);
       pendingPass.current = undefined;
-      setHighlight("commentarium-quote", []);
+      markSentences([]);
     };
-  }, [hasAnchors, requestPass]);
+  }, [hasComments, requestPass]);
+
+  // Never those of the page before.
+  return found.comments === comments ? found.crowds : NOBODY;
+}
+
+function markSentences(crowds: Crowd[]): void {
+  const dark = new Set(crowds.filter(({ range }) => isOnDark(range)));
+  const rangesOf = (some: Crowd[]) => some.map(({ range }) => range);
+  setHighlight("commentarium-quote-dark", rangesOf([...dark]));
+  setHighlight(
+    "commentarium-quote",
+    rangesOf(crowds.filter((crowd) => !dark.has(crowd)))
+  );
 }
 
 function isOwnChange({ target }: MutationRecord): boolean {

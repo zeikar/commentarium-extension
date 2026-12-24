@@ -45,6 +45,27 @@ Element.prototype.scrollBy = () => {};
 window.scrollBy = vi.fn();
 Range.prototype.getBoundingClientRect = () => new DOMRect();
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+document.elementsFromPoint = () => [];
+
+// Nothing changes its size without a layout, and jsdom does not say when it is
+// idle.
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+window.requestIdleCallback = (callback) =>
+  window.setTimeout(
+    () => callback({ didTimeout: false, timeRemaining: () => 10 }),
+    1,
+  );
+window.cancelIdleCallback = (handle) => window.clearTimeout(handle);
+
+// Loading a font needs a browser.
+globalThis.FontFace = class {
+  load = async () => this;
+} as unknown as typeof FontFace;
+(document as unknown as { fonts: unknown }).fonts = new Set();
 
 // chrome.runtime.sendMessage: the content script's question to the worker. A
 // failed lookup shows nothing, so a test that wants comments answers it.

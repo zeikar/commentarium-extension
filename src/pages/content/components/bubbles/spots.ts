@@ -1,0 +1,160 @@
+import { shared, shift } from "./boxes";
+import type { BubblePlace } from "./bubblePlacement";
+import type { Box, BubbleContent, Point } from "./bubbleShape";
+import { creatureFor } from "./creatureShapes";
+import type { Crowd } from "./groups";
+import { type Crew, recast } from "./crew";
+import type { ScrollFrame } from "./scrollFrame";
+
+/** What a crowd says. */
+export interface Say {
+  who: number | "all"; // of its comments
+  isAsked: boolean; // by the reader
+  isWhole: boolean; // a long comment, not cut
+  turn: number; // a new one whenever someone begins to speak
+  since: number;
+  content: BubbleContent;
+  place: BubblePlace | null; // relative to the sentence, like the crew
+}
+
+/** What steps aside for a header or a sidebar that the page scrolls under. */
+export interface Covered {
+  slots: boolean[];
+  stroke: boolean;
+  bubble: boolean;
+}
+
+/** A crowd and where it is. Replaced and not modified, for React. */
+export interface Spot {
+  crowd: Crowd;
+  frame: ScrollFrame;
+  crew: Crew | null; // relative to the first line of the sentence
+  since?: number; // when it first came into sight
+  snore?: { slot: number; x: number; y: number };
+  rest: Range | null; // the words between the sentence and the stroke
+  isInRow: boolean; // and those of other cells in the same row of a table
+  say: Say | null;
+  covered: Covered;
+  isDark: boolean;
+  paper: string; // the color of the page there
+}
+
+export const NOTHING_COVERED: Covered = {
+  slots: [],
+  stroke: false,
+  bubble: false,
+};
+
+/** Which of the crew has the word, -1 for none. */
+export function speakerOf({ crew, say }: Spot): number {
+  if (!say) return -1;
+  if (say.who === "all") return say.place?.speaker ?? -1;
+  return Math.min(say.who, crew!.slots.length - 1);
+}
+
+/** Its crew while this one speaks, who may have no place of their own. */
+export function crewFor({ crowd, crew }: Spot, who: number | "all"): Crew {
+  const { slots } = crew!;
+  if (who === "all" || who < slots.length) return crew!;
+  const { shape } = creatureFor(crowd.comments[who].id);
+  return {
+    ...crew!,
+    slots: [...slots.slice(0, -1), recast(slots[slots.length - 1], shape)],
+  };
+}
+
+export class Spots {
+  isChanged = false;
+  readonly drawn = new Set<string>(); // those in the window
+  // Of each sentence in its frame. Not in the spot, because it is written to
+  // the page without rendering anything.
+  readonly corners = new Map<string, Point>();
+
+  private spots = new Map<string, Spot>();
+
+  /** With a new range for each sentence, after a pass over the page. */
+  update(crowds: Crowd[], frameOf: (crowd: Crowd) => ScrollFrame): void {
+    const spots = new Map<string, Spot>();
+    for (const crowd of crowds) {
+      const known = this.spots.get(crowd.id) ?? {
+        crew: null,
+        rest: null,
+        isInRow: false,
+        say: null,
+        covered: NOTHING_COVERED,
+        isDark: false,
+        paper: "",
+      };
+      spots.set(crowd.id, { ...known, crowd, frame: frameOf(crowd) });
+    }
+    this.spots = spots;
+    this.isChanged = true;
+  }
+
+  get(id: string): Spot | undefined {
+    return this.spots.get(id);
+  }
+
+  all(): Spot[] {
+    return [...this.spots.values()];
+  }
+
+  change(id: string, change: Partial<Spot>): Spot {
+    const spot = { ...this.spots.get(id)!, ...change };
+    this.spots.set(id, spot);
+    this.isChanged = true;
+    return spot;
+  }
+
+  /** The top left of a sentence in the window. */
+  corner({ crowd, frame }: Spot): Point {
+    const { x, y } = this.corners.get(crowd.id) ?? { x: 0, y: 0 };
+    return { x: x + frame.origin.x, y: y + frame.origin.y };
+  }
+
+  /** Whether it is within so many window heights of the window. */
+  isWithin(spot: Spot, windows: number): boolean {
+    const { y } = this.corner(spot);
+    const { innerHeight } = window;
+    return y > -innerHeight * windows - 100 && y < innerHeight * (windows + 1);
+  }
+
+  /** What the other crowds stand on, and what their bubbles lie on. */
+  takenFrom(spot: Spot, { withBubbles }: { withBubbles: boolean }): Box[] {
+    return this.all().flatMap((other) => {
+      const { crowd, frame, crew, say } = other;
+      if (crowd.id === spot.crowd.id || frame !== spot.frame || !crew)
+        return [];
+      const boxes = [...crew.seen];
+      if (crew.stroke) boxes.push(crew.stroke.solid);
+      if (withBubbles && say?.place) boxes.push(say.place.box);
+      const { x, y } = this.corner(other);
+      return boxes.map((box) => shift(box, x, y));
+    });
+  }
+
+  /** How the crowd above it holds on to its sentence. */
+  poseAbove(spot: Spot) {
+    const { y } = this.corner(spot);
+    let above: Spot | undefined;
+    let closest = -Infinity;
+    for (const other of this.all()) {
+      const { y: otherY } = this.corner(other);
+      if (!other.crew || otherY >= y || otherY <= closest) continue;
+      above = other;
+      closest = otherY;
+    }
+    return above?.crew?.pose;
+  }
+}
+
+/** The part of a frame that is in the window. */
+export function inSight({ view }: ScrollFrame): Box {
+  const { innerHeight, innerWidth } = window;
+  return shared(view, {
+    left: 0,
+    top: 0,
+    right: innerWidth,
+    bottom: innerHeight,
+  });
+}

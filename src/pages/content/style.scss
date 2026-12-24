@@ -149,11 +149,49 @@
   border-color: rgba(0, 0, 0, 0.55);
 }
 
-// Quoted sentences on the page itself. The text color is set too, or light text
-// on a dark page would vanish on the marker.
+// Quoted sentences on the page itself.
 ::highlight(commentarium-quote) {
   background-color: #ffe14d;
-  color: #101828;
+}
+
+::highlight(commentarium-quote-dark) {
+  background-color: #7d5800;
+  color: #fff6da;
+}
+
+a::highlight(commentarium-quote-dark) {
+  color: #cfdcff;
+}
+
+// The words after one, where the marker runs on under them into the margin.
+::highlight(commentarium-trail) {
+  text-decoration: underline 3px #ffe14d;
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
+}
+
+::highlight(commentarium-trail-dark) {
+  text-decoration: underline 3px #e3a008;
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
+}
+
+// A sentence in the color of the creature that is speaking about it, a little
+// darker where that would be hard to see on the marker.
+$says: (
+  "tomato": #fb4a32,
+  "cobalt": #2f64ff,
+  "marigold": #e89a00,
+  "leaf": #3dac2c,
+  "pink": #ff4c9f,
+  "violet": #9d55f2,
+);
+@each $name, $color in $says {
+  ::highlight(commentarium-says-#{$name}) {
+    text-decoration: underline 2.5px $color;
+    text-underline-offset: 3px;
+    text-decoration-skip-ink: none;
+  }
 }
 
 // The sentence the reader just asked for.

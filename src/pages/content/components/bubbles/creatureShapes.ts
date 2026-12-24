@@ -6,6 +6,10 @@ interface Shape {
   width: number;
   height: number;
   hips?: [left: number, right: number]; // where its boots are, if it has any
+  head: Pair; // left and right end of what shows of it when it peeks or leans
+  // How far it reaches from between its eyes, in 24 directions, clockwise from
+  // the right. Read off the paths, so change it with them.
+  reach: number[];
   // For hanging, if it can: where the arms leave the body, and how far from the
   // middle the hands are.
   arms?: { from: [Pair, Pair]; grip: number };
@@ -76,6 +80,10 @@ export const SHAPES: Record<ShapeName, Shape> = {
     width: 25,
     height: 50,
     hips: [-4.2, 4.2],
+    head: [-12, 12],
+    // prettier-ignore
+    reach: [11, 10, 10, 11, 16, 44, 42, 44, 15, 11, 10, 10,
+      11, 10, 9, 8, 7, 7, 6, 7, 7, 8, 9, 10],
     arms: {
       from: [
         [-7.8, -27],
@@ -107,6 +115,10 @@ export const SHAPES: Record<ShapeName, Shape> = {
   puddle: {
     width: 56,
     height: 26,
+    head: [-28, 28],
+    // prettier-ignore
+    reach: [11, 10, 27, 25, 18, 18, 18, 16, 19, 25, 33, 10,
+      11, 10, 9, 8, 7, 7, 6, 7, 7, 8, 9, 10],
     body:
       "M-21.5-1.1 C-25.8-.9-27.4-3.2-26.4-5.8 C-25.4-8.4-21.8-7.4-19.6-9.2 " +
       "C-17-11.6-14-12.6-11.2-11 C-8.8-9.6-6.6-10.2-6.6-14.6 C-7-20.8-5-23.8-1.4-23.8 " +
@@ -131,6 +143,10 @@ export const SHAPES: Record<ShapeName, Shape> = {
   hairy: {
     width: 49,
     height: 40,
+    head: [-23.5, 23.5],
+    // prettier-ignore
+    reach: [18, 23, 22, 26, 23, 18, 20, 17, 22, 28, 21, 23,
+      22, 21, 18, 20, 16, 12, 15, 18, 17, 14, 18, 21],
     arms: {
       from: [
         [-15, -21],
@@ -167,6 +183,10 @@ export const SHAPES: Record<ShapeName, Shape> = {
     width: 36,
     height: 50,
     hips: [-6.4, 5.2],
+    head: [-10.5, 13.5],
+    // prettier-ignore
+    reach: [11, 10, 9, 8, 8, 44, 42, 44, 37, 8, 9, 10,
+      11, 10, 9, 8, 7, 7, 6, 7, 7, 8, 9, 10],
     body:
       "M-5-22 C-4.4-27-2.6-30.5-2.8-34.6 C-2.9-37.6-.9-39 1.6-39 C4.2-39 6-37.4 5.7-34.4 " +
       "C5.3-30 3.2-27 3.2-22.6 C3.4-19.6 6.4-19 9.6-17.8 C14.2-16 16.8-13.8 16.4-10.8 " +
@@ -190,6 +210,10 @@ export const SHAPES: Record<ShapeName, Shape> = {
     width: 39,
     height: 42,
     hips: [-6.4, 7],
+    head: [-18.5, 18.5],
+    // prettier-ignore
+    reach: [16, 17, 19, 20, 29, 26, 25, 26, 29, 23, 23, 19,
+      17, 15, 15, 14, 14, 15, 16, 16, 17, 16, 16, 16],
     arms: {
       from: [
         [-14.8, -22],
@@ -218,6 +242,10 @@ export const SHAPES: Record<ShapeName, Shape> = {
     width: 41,
     height: 44,
     hips: [-7.6, 7.6],
+    head: [-13, 17],
+    // prettier-ignore
+    reach: [14, 14, 13, 25, 40, 36, 34, 36, 40, 30, 13, 14,
+      14, 13, 12, 10, 9, 9, 8, 9, 9, 10, 12, 13],
     arms: {
       from: [
         [-17.8, -19],
@@ -255,6 +283,10 @@ export const SHAPES: Record<ShapeName, Shape> = {
     width: 42,
     height: 43,
     hips: [-8.8, 8.8],
+    head: [-19.5, 20],
+    // prettier-ignore
+    reach: [18, 20, 23, 29, 24, 21, 20, 21, 24, 29, 23, 20,
+      18, 16, 14, 13, 13, 13, 20, 15, 13, 14, 15, 16],
     arms: {
       from: [
         [-14.6, -22],
@@ -286,6 +318,10 @@ export const SHAPES: Record<ShapeName, Shape> = {
     width: 48,
     height: 40,
     hips: [-8.6, 8],
+    head: [-22.5, 23.5],
+    // prettier-ignore
+    reach: [23, 19, 21, 29, 24, 21, 20, 21, 24, 29, 18, 16,
+      19, 20, 18, 15, 17, 18, 18, 17, 16, 17, 23, 25],
     arms: {
       from: [
         [-17.4, -20],
@@ -314,14 +350,29 @@ export const SHAPES: Record<ShapeName, Shape> = {
   },
 };
 
-/** Crowd: no legs, it stands behind others. Peek: over an edge, up to its eyes. */
-export type Pose = "stand" | "hang" | "crowd" | "peek";
+/**
+ * Crowd: no legs, it stands behind others. Peek: over an edge, up to its eyes.
+ * Lean: the same, lying on its side, from behind the right edge of the window.
+ */
+export type Pose = "stand" | "hang" | "crowd" | "peek" | "lean";
 
 /** How much of it there is to see, at scale 1. */
-export function poseHeight(shape: ShapeName, pose: Pose): number {
+export function poseSize(
+  shape: ShapeName,
+  pose: Pose
+): { width: number; height: number } {
+  const { width, height, head } = SHAPES[shape];
+  if (pose === "hang") return { width, height: height + ARM };
+  if (pose === "peek") return { width, height: downToEyes(shape) };
+  if (pose === "lean") {
+    return { width: downToEyes(shape), height: head[1] - head[0] };
+  }
+  return { width, height };
+}
+
+/** From the top of its head to just under its eyes. */
+export function downToEyes(shape: ShapeName): number {
   const { height, eyes } = SHAPES[shape];
-  if (pose === "hang") return height + ARM;
-  if (pose !== "peek") return height;
   const [{ y, pair }] = eyes;
   return height + 4 + Math.max(...pair.map((eye) => y + eye.y + eye.r));
 }

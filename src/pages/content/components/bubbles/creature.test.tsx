@@ -63,7 +63,7 @@ describe("Creature", () => {
   });
 
   it("can be drawn in every shape and pose", () => {
-    const poses: Pose[] = ["stand", "hang", "crowd", "peek"];
+    const poses: Pose[] = ["stand", "hang", "crowd", "peek", "lean"];
     const onePerShape = Object.keys(SHAPES).map(
       (shape) => IDS.find((id) => creatureFor(id).shape === shape)!
     );

@@ -1,0 +1,253 @@
+// How they sleep and wake up, after creature.scss.
+
+// ---- asleep ----
+
+.asleep {
+  .hop {
+    animation: breathe 52s ease-in-out var(--lag) infinite;
+  }
+
+  .body {
+    transform: translateY(var(--sink)) scale(1.05, 0.86);
+  }
+
+  .leg {
+    transform: scaleY(0.86);
+  }
+
+  .open {
+    transform: scaleY(0.15);
+    opacity: 0;
+  }
+
+  .shut,
+  .ball {
+    opacity: 1;
+  }
+}
+
+.asleep:is(.peek, .lean) .pop {
+  translate: 0 6px;
+}
+
+.asleep.hang {
+  .drawing {
+    animation-duration: 88s;
+  }
+
+  .body {
+    transform: scale(0.97, 1.05);
+  }
+
+  .leg {
+    animation: none;
+    transform: none;
+  }
+}
+
+@keyframes breathe {
+  @for $i from 0 to 10 {
+    #{$i * 10% + 5%} {
+      transform: scale(1.02, 1.055);
+    }
+    #{$i * 10% + 10%} {
+      transform: none;
+    }
+  }
+}
+
+// Disturbed in its sleep.
+.asleep:is(:hover, :focus-visible) .first {
+  .open {
+    transform: none;
+    opacity: 1;
+  }
+
+  .shut,
+  .ball {
+    opacity: 0;
+  }
+}
+
+.snore {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.asleep .snore {
+  opacity: 1;
+  transition: opacity 0.4s 0.5s;
+}
+
+.snore i {
+  position: absolute;
+  left: 0;
+  bottom: -14px;
+  color: $ink;
+  font: 800 13px/1 $voice;
+  -webkit-text-stroke: 3px #fff;
+  paint-order: stroke fill;
+}
+
+.snore i + i {
+  left: 8px;
+  bottom: -7px;
+  font-size: 17px;
+}
+
+.asleep .snore i {
+  animation: snore 32s ease-in-out infinite;
+}
+
+.asleep .snore i + i {
+  animation-delay: 0.5s;
+}
+
+@keyframes snore {
+  @for $i from 0 to 10 {
+    #{$i * 10%} {
+      transform: translate(-3px, 5px) scale(0.5);
+      opacity: 0;
+    }
+    #{$i * 10% + 2.2%},
+    #{$i * 10% + 8.2%} {
+      transform: none;
+      opacity: 1;
+    }
+    #{$i * 10% + 9.99%} {
+      transform: translate(3px, -6px);
+      opacity: 0;
+    }
+  }
+}
+
+// ---- awake ----
+
+.blinking:not(.asleep) {
+  .open {
+    animation: blink 0.2s linear;
+  }
+
+  .shut,
+  .ball {
+    animation: blink-line 0.2s linear;
+  }
+}
+
+@keyframes blink {
+  35% {
+    transform: scaleY(0.2);
+    opacity: 1;
+  }
+  36%,
+  64% {
+    transform: scaleY(0.2);
+    opacity: 0;
+  }
+  65% {
+    transform: scaleY(0.2);
+    opacity: 1;
+  }
+}
+
+@keyframes blink-line {
+  from,
+  35% {
+    opacity: 0;
+  }
+  36%,
+  64% {
+    opacity: 1;
+  }
+  65%,
+  to {
+    opacity: 0;
+  }
+}
+
+.startled {
+  .body {
+    transform: scale(0.95, 1.07);
+    transition: transform 0.28s $spring;
+  }
+
+  .eyes {
+    transform: scale(1.2);
+  }
+
+  .dot {
+    transform: scale(0.6);
+  }
+
+  .lid {
+    opacity: 0;
+  }
+}
+
+// Shared by both, so that a jump is not cut short when it begins to speak. One
+// that speaks without having been startled only gives a small hop.
+.startled,
+.speaking {
+  --up: -18px;
+
+  .hop {
+    animation: hop 0.42s linear;
+  }
+
+  .mouth {
+    opacity: 1;
+    animation: talk 0.19s ease-in-out 6 alternate;
+  }
+}
+
+.speaking {
+  --up: -7px;
+}
+
+// Nothing to jump from, so it swings.
+.hang:is(.startled, .speaking) .hop {
+  animation: swing 0.88s linear;
+}
+
+@keyframes hop {
+  from {
+    animation-timing-function: ease-out;
+  }
+  16% {
+    transform: scale(1.08, 0.86);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  48% {
+    transform: translateY(var(--up)) scale(0.95, 1.07);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
+  }
+  80% {
+    transform: scale(1.07, 0.9);
+    animation-timing-function: ease-out;
+  }
+}
+
+@keyframes swing {
+  from {
+    animation-timing-function: ease-in-out;
+  }
+  25% {
+    transform: rotate(16deg) scale(0.97, 1.05);
+    animation-timing-function: ease-in-out;
+  }
+  55% {
+    transform: rotate(-13deg);
+    animation-timing-function: ease-in-out;
+  }
+  80% {
+    transform: rotate(5.7deg);
+    animation-timing-function: ease-in-out;
+  }
+}
+
+@keyframes talk {
+  to {
+    transform: scale(0.8, 1.5);
+  }
+}

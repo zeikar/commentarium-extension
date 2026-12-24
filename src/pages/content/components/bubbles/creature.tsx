@@ -10,8 +10,9 @@ import {
   type EyePair,
   FIST,
   PAW,
-  poseHeight,
+  downToEyes,
   type Pose,
+  poseSize,
   SHAPES,
   type ShapeName,
 } from "./creatureShapes";
@@ -31,6 +32,9 @@ interface CreatureProps {
   left: number;
   top: number;
   look?: Point; // where it looks, a direction up to 1 long
+  snore?: Point; // where its "zz" goes up, if it is one that snores
+  isExpanded?: boolean; // if clicking it shows more than what it says itself
+  isCovered?: boolean; // by something it must not be seen on
   onClick: () => void;
 }
 
@@ -44,35 +48,44 @@ export default function Creature({
   left,
   top,
   look,
+  snore,
+  isExpanded = state === "speaking",
+  isCovered,
   onClick,
 }: CreatureProps) {
   const { shape, color } = creatureFor(commentId);
   const { blinking, glance } = useIdle(state !== "asleep");
   const [lag] = useState(() => Math.random() * -5); // or all breathe as one
-  const width = SHAPES[shape].width * scale;
-  const height = poseHeight(shape, pose) * scale;
-  const pupils = look ?? glance;
+  const { width, height } = poseSize(shape, pose);
+  const { x, y } = look ?? glance;
 
   return (
     <button
-      className={`creature ${pose} ${state} ${blinking ? "blinking" : ""}`}
+      className={
+        `creature ${pose} ${state}` +
+        (blinking ? " blinking" : "") +
+        (isCovered ? " covered" : "")
+      }
       style={
         {
           left,
           top,
-          width,
-          height,
-          "--look-x": pupils.x,
-          "--look-y": pupils.y,
+          width: width * scale,
+          height: height * scale,
+          "--look-x": x,
+          "--look-y": y,
           "--lag": `${lag}s`,
         } as CSSProperties
       }
       aria-label={label}
-      aria-expanded={state === "speaking"}
+      aria-expanded={isExpanded}
       onClick={onClick}
     >
       {/* One box per kind of movement, or they fight over one transform. */}
-      <span className="clip">
+      <span
+        className="clip"
+        style={pose === "lean" ? lyingDown(shape, scale) : undefined}
+      >
         <span className="pop">
           <span className="hop">
             <Drawing shape={shape} color={color} scale={scale} pose={pose} />
@@ -80,14 +93,11 @@ export default function Creature({
         </span>
       </span>
       {pose === "peek" && <Hands shape={shape} color={color} scale={scale} />}
-      {pose !== "crowd" && (
+      {snore && (
         <span
           className="snore"
           aria-hidden="true"
-          style={{
-            left: width - 5,
-            top: pose === "hang" ? 13 * scale - 2 : -2,
-          }}
+          style={{ left: snore.x, top: snore.y }}
         >
           <i>z</i>
           <i>z</i>
@@ -95,6 +105,21 @@ export default function Creature({
       )}
     </button>
   );
+}
+
+/** On its side, with all below its eyes behind the right edge of its box. */
+function lyingDown(shape: ShapeName, scale: number): CSSProperties {
+  const { width, height, head } = SHAPES[shape];
+  const eyes = downToEyes(shape);
+  return {
+    position: "absolute",
+    left: (eyes - width / 2) * scale,
+    top: (head[1] - eyes) * scale,
+    width: width * scale,
+    height: height * scale,
+    transformOrigin: `50% ${eyes * scale}px`,
+    transform: "rotate(-84deg)", // not quite flat
+  };
 }
 
 const AHEAD: Point = { x: 0, y: 0 };

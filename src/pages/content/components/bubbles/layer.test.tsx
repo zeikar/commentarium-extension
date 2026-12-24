@@ -19,6 +19,13 @@ import { shadowRoot } from "./shadowHost";
 // Real, but countable.
 vi.mock("./anchor", { spy: true });
 
+// The creatures (stage.test.tsx), which this only has to load in time.
+const loadStage = vi.hoisted(() => vi.fn());
+vi.mock("./stage", () => {
+  loadStage();
+  return { default: () => null };
+});
+
 const PAGE = "https://example.com/article";
 const OTHER_PAGE = "https://example.com/other";
 
@@ -62,6 +69,7 @@ const layer = (props: Partial<Parameters<typeof BubbleLayer>[0]>) => (
   <BubbleLayer
     pageUrl={PAGE}
     on
+    quiet={false}
     onOpenPanel={() => {}}
     focusRef={focusRef}
     {...props}
@@ -114,6 +122,22 @@ describe("loading", () => {
     await wait(5000);
     expect(CSS.highlights.size).toBe(0);
     expect(shadowRoot.childNodes).toHaveLength(0);
+  });
+
+  // In this order, for a module is loaded once.
+  it("loads the creatures only for a page that quotes something", async () => {
+    sendMessage.mockResolvedValueOnce({ status: "miss", config: CONFIG });
+    const update = await mountLayer();
+    await wait(5000);
+    sendMessage.mockResolvedValueOnce(hit());
+    await update({ pageUrl: OTHER_PAGE });
+    await wait(5000);
+    expect(loadStage).not.toHaveBeenCalled();
+
+    sendMessage.mockResolvedValueOnce(hit("It rains"));
+    await update({ pageUrl: PAGE });
+    await act(() => vi.dynamicImportSettled());
+    expect(loadStage).toHaveBeenCalledOnce();
   });
 
   it("marks the quoted sentences that are on the page", async () => {
@@ -305,7 +329,8 @@ describe("focusAnchor", () => {
   });
 
   it("also centers it in a part of the page that scrolls by itself", async () => {
-    document.body.innerHTML = "<main><pre>A long log. The sentence.</pre></main>";
+    document.body.innerHTML =
+      "<main><pre>A long log. The sentence.</pre></main>";
     const main = document.querySelector("main")!;
     main.getBoundingClientRect = () => new DOMRect(0, 100, 500, 400);
     let top = 5000;

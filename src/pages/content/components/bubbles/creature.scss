@@ -8,6 +8,23 @@ $settle: cubic-bezier(0.3, 1.35, 0.5, 1);
   position: absolute;
   border-radius: 10px;
   cursor: pointer;
+  z-index: 5;
+}
+
+// Those behind the front row, each behind the one before.
+@for $i from 4 through 7 {
+  .creature:nth-of-type(#{$i}) {
+    z-index: 8 - $i;
+  }
+}
+
+// To be seen over the others.
+.creature.crowd .clip {
+  transition: transform 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.creature.crowd:is(:hover, :focus-visible, .startled, .speaking) .clip {
+  transform: translateY(-7px);
 }
 
 .creature:focus-visible {
@@ -82,6 +99,11 @@ $settle: cubic-bezier(0.3, 1.35, 0.5, 1);
     calc((var(--rest-y) + var(--look-y, 0)) * var(--travel))
   );
   transition: transform 0.18s ease-out;
+}
+
+// It lies on its side, but still looks where the others look.
+.lean .pupil {
+  rotate: 84deg;
 }
 
 .dot {
@@ -159,12 +181,29 @@ $settle: cubic-bezier(0.3, 1.35, 0.5, 1);
   animation: rise 0.42s linear;
 }
 
+// One after another.
+@for $i from 2 through 7 {
+  .creature:nth-of-type(#{$i}) :is(.clip, .pop) {
+    animation-delay: 60ms * ($i - 1);
+    animation-fill-mode: backwards;
+  }
+}
+
 .peek .clip {
   clip-path: inset(-80px -40px 0);
   height: 100%;
 }
 
 .peek .pop {
+  transition: translate 0.45s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
+// The edge of the window hides what is behind it.
+.lean .clip {
+  animation: none;
+}
+
+.lean .pop {
   transition: translate 0.45s cubic-bezier(0.3, 1.3, 0.5, 1);
 }
 
@@ -189,11 +228,12 @@ $settle: cubic-bezier(0.3, 1.35, 0.5, 1);
   }
 
   .drawing {
-    animation: sway 2.7s ease-in-out infinite alternate;
+    animation: sway 54s ease-in-out infinite;
   }
 
+  // Not for good: inside a drawing Chrome paints every frame of it anew.
   .leg {
-    animation: dangle 1.35s ease-in-out infinite alternate;
+    animation: dangle 1.35s ease-in-out 12 alternate forwards;
   }
 
   .right {
@@ -240,12 +280,20 @@ $settle: cubic-bezier(0.3, 1.35, 0.5, 1);
   }
 }
 
+// What goes on for good does so ten times per round. At the end of a round
+// Chrome wakes the page to send it an event, if anything there listens to such
+// events, and React always does. A page full of sleepers would never rest.
 @keyframes sway {
-  from {
-    transform: rotate(-2.6deg);
+  @for $i from 0 to 10 {
+    #{$i * 10%} {
+      transform: rotate(-2.6deg);
+    }
+    #{$i * 10% + 5%} {
+      transform: rotate(2.6deg);
+    }
   }
   to {
-    transform: rotate(2.6deg);
+    transform: rotate(-2.6deg);
   }
 }
 
@@ -255,250 +303,5 @@ $settle: cubic-bezier(0.3, 1.35, 0.5, 1);
   }
   to {
     transform: rotate(11deg);
-  }
-}
-
-// ---- asleep ----
-
-.asleep {
-  .hop {
-    animation: breathe 2.6s ease-in-out var(--lag) infinite alternate;
-  }
-
-  .body {
-    transform: translateY(var(--sink)) scale(1.05, 0.86);
-  }
-
-  .leg {
-    transform: scaleY(0.86);
-  }
-
-  .open {
-    transform: scaleY(0.15);
-    opacity: 0;
-  }
-
-  .shut,
-  .ball {
-    opacity: 1;
-  }
-}
-
-.asleep.peek .pop {
-  translate: 0 6px;
-}
-
-.asleep.hang {
-  .drawing {
-    animation-duration: 4.4s;
-  }
-
-  .body {
-    transform: scale(0.97, 1.05);
-  }
-
-  .leg {
-    animation: none;
-    transform: none;
-  }
-}
-
-@keyframes breathe {
-  to {
-    transform: scale(1.02, 1.055);
-  }
-}
-
-// Disturbed in its sleep.
-.asleep:is(:hover, :focus-visible) .first {
-  .open {
-    transform: none;
-    opacity: 1;
-  }
-
-  .shut,
-  .ball {
-    opacity: 0;
-  }
-}
-
-.snore {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.asleep .snore {
-  opacity: 1;
-  transition: opacity 0.4s 0.5s;
-}
-
-.snore i {
-  position: absolute;
-  left: 0;
-  bottom: -14px;
-  color: $ink;
-  font: 800 13px/1 $voice;
-  -webkit-text-stroke: 3px #fff;
-  paint-order: stroke fill;
-}
-
-.snore i + i {
-  left: 8px;
-  bottom: -7px;
-  font-size: 17px;
-}
-
-.asleep .snore i {
-  animation: snore 3.2s ease-in-out infinite;
-}
-
-.asleep .snore i + i {
-  animation-delay: 0.5s;
-}
-
-@keyframes snore {
-  from {
-    transform: translate(-3px, 5px) scale(0.5);
-    opacity: 0;
-  }
-  22%,
-  82% {
-    transform: none;
-    opacity: 1;
-  }
-  to {
-    transform: translate(3px, -6px);
-    opacity: 0;
-  }
-}
-
-// ---- awake ----
-
-.blinking:not(.asleep) {
-  .open {
-    animation: blink 0.2s linear;
-  }
-
-  .shut,
-  .ball {
-    animation: blink-line 0.2s linear;
-  }
-}
-
-@keyframes blink {
-  35% {
-    transform: scaleY(0.2);
-    opacity: 1;
-  }
-  36%,
-  64% {
-    transform: scaleY(0.2);
-    opacity: 0;
-  }
-  65% {
-    transform: scaleY(0.2);
-    opacity: 1;
-  }
-}
-
-@keyframes blink-line {
-  from,
-  35% {
-    opacity: 0;
-  }
-  36%,
-  64% {
-    opacity: 1;
-  }
-  65%,
-  to {
-    opacity: 0;
-  }
-}
-
-.startled {
-  .body {
-    transform: scale(0.95, 1.07);
-    transition: transform 0.28s $spring;
-  }
-
-  .eyes {
-    transform: scale(1.2);
-  }
-
-  .dot {
-    transform: scale(0.6);
-  }
-
-  .lid {
-    opacity: 0;
-  }
-}
-
-// Shared by both, so that a jump is not cut short when it begins to speak. One
-// that speaks without having been startled only gives a small hop.
-.startled,
-.speaking {
-  --up: -18px;
-
-  .hop {
-    animation: hop 0.42s linear;
-  }
-
-  .mouth {
-    opacity: 1;
-    animation: talk 0.19s ease-in-out 6 alternate;
-  }
-}
-
-.speaking {
-  --up: -7px;
-}
-
-// Nothing to jump from, so it swings.
-.hang:is(.startled, .speaking) .hop {
-  animation: swing 0.88s linear;
-}
-
-@keyframes hop {
-  from {
-    animation-timing-function: ease-out;
-  }
-  16% {
-    transform: scale(1.08, 0.86);
-    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
-  }
-  48% {
-    transform: translateY(var(--up)) scale(0.95, 1.07);
-    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
-  }
-  80% {
-    transform: scale(1.07, 0.9);
-    animation-timing-function: ease-out;
-  }
-}
-
-@keyframes swing {
-  from {
-    animation-timing-function: ease-in-out;
-  }
-  25% {
-    transform: rotate(16deg) scale(0.97, 1.05);
-    animation-timing-function: ease-in-out;
-  }
-  55% {
-    transform: rotate(-13deg);
-    animation-timing-function: ease-in-out;
-  }
-  80% {
-    transform: rotate(5.7deg);
-    animation-timing-function: ease-in-out;
-  }
-}
-
-@keyframes talk {
-  to {
-    transform: scale(0.8, 1.5);
   }
 }

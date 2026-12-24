@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import Bubble from "./bubble";
+import Bubble, { type BubbleProps } from "./bubble";
+import type { BubblePlace } from "./bubblePlacement";
 import type { BubbleContent } from "./bubbleShape";
-import { measureBubble } from "./bubbleSize";
+import { type BubbleSize, measureBubble } from "./bubbleSize";
 
 const LONG =
   "I left mine in the car in July. It climbed out of the jar, crossed the " +
@@ -16,14 +17,28 @@ const COMMENTS = Array.from({ length: 6 }, (_, i) => ({
 
 const handlers = { onShow: vi.fn(), onClose: vi.fn(), onOpenPanel: vi.fn() };
 
-function show(content: BubbleContent, maxHeight?: number) {
+const placeOf = (size: BubbleSize): BubblePlace => ({
+  size,
+  box: { left: 0, top: 0, right: size.width, bottom: size.height },
+  speaker: 0,
+  tip: { x: 20, y: 300 },
+  tools: { left: 10, top: -19, right: 126, bottom: 5 },
+  covers: false,
+  cost: 0,
+});
+
+function show(
+  content: BubbleContent,
+  {
+    maxHeight,
+    steps,
+  }: { maxHeight?: number; steps?: BubbleProps["steps"] } = {}
+) {
   return render(
     <Bubble
       content={content}
-      size={measureBubble(content, 250, document.body, maxHeight)}
-      left={0}
-      top={0}
-      tip={{ x: 20, y: 300 }}
+      place={placeOf(measureBubble(content, 250, document.body, maxHeight))}
+      steps={steps}
       {...handlers}
     />
   );
@@ -86,6 +101,15 @@ describe("one comment", () => {
     expect(handlers.onClose).toHaveBeenCalledOnce();
   });
 
+  it("leads to the others on the same sentence", () => {
+    const onStep = vi.fn();
+    show({ text: "Same." }, { steps: { at: 2, count: 3, onStep } });
+    expect(document.querySelector(".steps")).toHaveTextContent("2/3");
+    screen.getByRole("button", { name: "Previous comment" }).click();
+    screen.getByRole("button", { name: "Next comment" }).click();
+    expect(onStep.mock.calls).toEqual([[-1], [1]]);
+  });
+
   it("is only a button while it has no room", () => {
     show({ hush: true });
     expect(buttons()).toEqual(["Show this comment"]);
@@ -136,7 +160,7 @@ describe("several comments", () => {
   });
 
   it("ends between two of them and says how many are further down", () => {
-    show({ list: COMMENTS }, 190);
+    show({ list: COMMENTS }, { maxHeight: 190 });
     expect(screen.getAllByRole("listitem")).toHaveLength(6);
     // Three rows, the padding and the line with the button.
     expect(document.querySelector(".bubble")).toHaveStyle({

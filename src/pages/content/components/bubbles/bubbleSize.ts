@@ -18,7 +18,35 @@ export interface BubbleSize {
   height: number;
   innerWidth: number; // of the words or the list
   cut?: string; // what is shown of a long text
-  rows?: number; // how many of a list are in sight
+  further?: number; // how many of a list are out of sight
+}
+
+const WIDTHS = [380, 250, 215, 185, 155, 130, 108];
+const BLOCK_WIDTHS = [250, 232, 214, 300];
+const LIST_WIDTHS = [276, 244, 226];
+
+/** The sizes to choose from for a place with this much height. */
+export function bubbleSizes(
+  content: BubbleContent,
+  root: ParentNode,
+  maxHeight: number
+): BubbleSize[] {
+  if ("list" in content) {
+    return [1, 0.75, 0.55, 0.4].flatMap((share) =>
+      LIST_WIDTHS.map((width) =>
+        measureBubble(content, width, root, maxHeight * share)
+      )
+    );
+  }
+  const widths = kindOf(content) === "block" ? BLOCK_WIDTHS : WIDTHS;
+  const sizes: BubbleSize[] = [];
+  for (const width of "hush" in content ? [60] : widths) {
+    const size = measureBubble(content, width, root);
+    const isSame = (other: BubbleSize) =>
+      Math.abs(other.width - size.width) < 4 && other.height === size.height;
+    if (!sizes.some(isSame)) sizes.push(size);
+  }
+  return sizes;
 }
 
 /**
@@ -148,7 +176,7 @@ function measureList(
     width: width + LIST_PADDING,
     height: heightOf(rows),
     innerWidth: width,
-    rows,
+    further: comments.length - rows,
   };
 }
 
