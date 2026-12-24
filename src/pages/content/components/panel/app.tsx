@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import type { PostedMessage } from "@pages/background/bubbles";
 import type { CommentAnchor } from "@pages/background/bubbles/api";
 import BubbleLayer, { type FocusAnchor } from "../bubbles/layer";
 import { isOnFor, useBubbleSettings } from "../bubbles/settings";
 import IFrame from "../iframe";
 import { toPageUrl } from "../iframe/pageUrl";
+import { postToFrame, readFrameMessage } from "./bridge";
 import Header from "./header";
 import { usePointerDrag } from "./usePointerDrag";
 import {
@@ -17,10 +19,12 @@ import {
   writeRectDebounced,
 } from "./geometry";
 
+// One array, because the layer looks for the quotes again on every new one.
 const NO_ANCHORS: CommentAnchor[] = [];
 
 export default function App() {
   const [pageUrl, setPageUrl] = useState(() => toPageUrl(location.href));
+  const pageUrlRef = useRef(pageUrl);
 
   const [iframeRendered, setIframeRendered] = useState(false);
   const [shown, setShown] = useState(false);
@@ -31,7 +35,20 @@ export default function App() {
   const [restored, setRestored] = useState(false);
 
   const bubbleSettings = useBubbleSettings();
+  const on = isOnFor(bubbleSettings, location.hostname);
+  const onRef = useRef(on);
   const focusRef = useRef<FocusAnchor>(null);
+
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  // The iframe whose web app is listening. Another page's iframe is another
+  // element, so there is nothing to reset when the page changes.
+  const [readyIframe, setReadyIframe] = useState<HTMLIFrameElement | null>(
+    null
+  );
+  const [pendingAnchor, setPendingAnchor] = useState<CommentAnchor | null>(
+    null
+  );
+  const [postedAnchors, setPostedAnchors] = useState(NO_ANCHORS);
 
   // latestRectRef is the synchronous source of truth for geometry — handlers
   // and effects read it instead of the (possibly stale) rect state.
@@ -62,16 +79,69 @@ export default function App() {
     setUrl(newUrl);
   }, []);
 
-  const openPanel = useCallback(() => {
+  const openPanel = useCallback((anchor?: CommentAnchor) => {
     setIframeRendered(true);
     setShown(true);
     setUrl(location.href);
+    if (anchor) setPendingAnchor(anchor);
   }, []);
+
+  // Hands the quote to the comment form. In an effect, because opening the
+  // panel may have replaced the iframe that was ready, and the quote must not
+  // end up on the page that one shows.
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    if (!pendingAnchor || !shown) return;
+    if (!iframe?.contentWindow || iframe !== readyIframe) return;
+    // The form's editor can take the keyboard focus only if the iframe already
+    // has it. The panel may still be sliding in, and scrolling it into view
+    // would move the page.
+    iframe.focus({ preventScroll: true });
+    postToFrame(iframe.contentWindow, {
+      type: "commentarium.host.compose",
+      anchor: pendingAnchor,
+    });
+    setPendingAnchor(null);
+  }, [pendingAnchor, shown, readyIframe]);
+
+  useEffect(() => {
+    const onFrameMessage = (event: MessageEvent) => {
+      const iframe = iframeRef.current;
+      if (!iframe?.contentWindow) return;
+      const message = readFrameMessage(event, iframe.contentWindow);
+      if (message?.type === "commentarium.frame.ready") {
+        setReadyIframe(iframe);
+      } else if (message?.type === "commentarium.frame.focusAnchor") {
+        if (focusRef.current?.(message.anchor)) return;
+        postToFrame(iframe.contentWindow, {
+          type: "commentarium.host.anchorMissing",
+        });
+      }
+    };
+    window.addEventListener("message", onFrameMessage);
+    return () => window.removeEventListener("message", onFrameMessage);
+  }, []);
+
+  useEffect(() => {
+    onRef.current = on;
+    // The layer only hides them, so they would be back when it is on again.
+    if (!on) setPostedAnchors(NO_ANCHORS);
+  }, [on]);
 
   // The only place where the content script notices navigation. Sites that
   // replace the page without loading a new one don't start it again.
   useEffect(() => {
-    const onNavigate = () => setPageUrl(toPageUrl(location.href));
+    const onNavigate = () => {
+      const newPageUrl = toPageUrl(location.href);
+      if (newPageUrl === pageUrlRef.current) return;
+      pageUrlRef.current = newPageUrl;
+      setPageUrl(newPageUrl);
+      setPendingAnchor(null);
+      setPostedAnchors(NO_ANCHORS);
+      // A closed panel follows when it is opened: until then nobody asked for
+      // this page's comments.
+      if (shownRef.current) setUrl(location.href);
+    };
     window.navigation.addEventListener("currententrychange", onNavigate);
     return () => {
       window.navigation.removeEventListener("currententrychange", onNavigate);
@@ -83,10 +153,11 @@ export default function App() {
     if (__DEV__) console.log("content view message received", msg, sender);
     if (msg.type === "toggle") {
       updatePage(msg.url);
-    } else if (msg.type === "urlChange") {
-      if (shownRef.current) {
-        // Always reference the latest shown value
-        setUrl(msg.url);
+    } else if (msg.type === "commentarium.bubbles.posted") {
+      const { pageUrl, anchor }: PostedMessage = msg;
+      // It may be late: the user can have moved on or switched off since.
+      if (pageUrl === pageUrlRef.current && onRef.current) {
+        setPostedAnchors((posted) => [...posted, anchor]);
       }
     }
   }, []); // Empty dependency array
@@ -206,14 +277,14 @@ export default function App() {
           onClick={() => setShown(false)}
           onDragPointerDown={headerDrag.onPointerDown}
         />
-        {iframeRendered && <IFrame url={url} />}
+        {iframeRendered && <IFrame url={url} iframeRef={iframeRef} />}
         <div className="commentarium-resize-handle" {...resizeDrag} />
       </div>
       <BubbleLayer
         pageUrl={pageUrl}
-        on={isOnFor(bubbleSettings, location.hostname)}
+        on={on}
         onOpenPanel={openPanel}
-        postedAnchors={NO_ANCHORS}
+        postedAnchors={postedAnchors}
         focusRef={focusRef}
       />
     </>

@@ -33,15 +33,3 @@ chrome.action.onClicked.addListener((tab) => {
     })
     .catch(() => {});
 });
-
-chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  if (changeInfo.url) {
-    const event = { type: "urlChange", url: changeInfo.url };
-    chrome.tabs
-      .sendMessage(tabId, event)
-      .then(() => {
-        if (__DEV__) console.log("message sent", event);
-      })
-      .catch(() => {});
-  }
-});

@@ -1,12 +1,22 @@
-import { afterEach, describe, it, expect, vi, type Mock } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi, type Mock } from "vitest";
 import { render, act, cleanup, fireEvent } from "@testing-library/react";
 import App from "./app";
 import BubbleLayer from "../bubbles/layer";
+import { isTrustedEvent } from "../bubbles/trusted";
 import { dispatchChromeMessage } from "../../../../../test-utils/vitest.setup";
 import { defaultRect, clampRect, rectToTransform, STORAGE_KEY } from "./geometry";
 
 // Real, but its props can be read.
 vi.mock("../bubbles/layer", { spy: true });
+// The real guard unless a test replaces it: a test's events are never trusted.
+vi.mock("../bubbles/trusted", { spy: true });
+
+/** Goes to another address the way a single-page app does. */
+const navigate = (path: string) =>
+  act(async () => {
+    history.pushState(null, "", path);
+    window.navigation.dispatchEvent(new Event("currententrychange"));
+  });
 
 describe("App message listener stability", () => {
   it("registers exactly once and does not re-register when shown toggles", () => {
@@ -150,12 +160,6 @@ describe("App on-page comments", () => {
       ([msg]) => msg.url,
     );
 
-  const navigate = (path: string) =>
-    act(async () => {
-      history.pushState(null, "", path);
-      window.navigation.dispatchEvent(new Event("currententrychange"));
-    });
-
   it("looks up this page by its trimmed address", async () => {
     history.replaceState(null, "", "/article?id=7&token=s3cret#part");
     render(<App />);
@@ -195,6 +199,226 @@ describe("App on-page comments", () => {
       expect(container.querySelector(".commentarium-view")).toHaveClass("open");
       expect(container.querySelector("iframe")).not.toBeNull();
     }
+  });
+});
+
+describe("App and the web app in its iframe", () => {
+  const WEB_APP = "https://commentarium.app";
+  const SETTINGS_KEY = "commentarium.bubbles.settings";
+  const quote = (exact: string) => ({ exact, prefix: "", suffix: "", path: "" });
+  const compose = (exact: string) => [
+    { type: "commentarium.host.compose", anchor: quote(exact) },
+    WEB_APP,
+  ];
+  const focusAnchor = (exact: string) => ({
+    type: "commentarium.frame.focusAnchor",
+    anchor: quote(exact),
+  });
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.mocked(isTrustedEvent).mockReturnValue(true);
+    document.body.innerHTML = "<p>It rains today. The sun shines.</p>";
+    render(<App />);
+    await wait(0);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.mocked(isTrustedEvent).mockReset();
+    document.body.innerHTML = "";
+    history.replaceState(null, "", "/");
+  });
+
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  const toggle = () =>
+    act(() => {
+      dispatchChromeMessage({ type: "toggle", url: location.href });
+    });
+
+  const openPanel = (exact?: string) =>
+    act(() => {
+      const { onOpenPanel } = vi.mocked(BubbleLayer).mock.lastCall![0];
+      onOpenPanel(exact === undefined ? undefined : quote(exact));
+    });
+
+  const iframe = () => document.querySelector("iframe")!;
+  const shownPage = () => new URL(iframe().src).searchParams.get("url");
+
+  /** Collects what the iframe there is now gets to see. */
+  const listen = () =>
+    vi
+      .spyOn(iframe().contentWindow!, "postMessage")
+      .mockImplementation(() => {});
+
+  const say = (data: unknown, from: MessageEventInit = {}) =>
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data,
+          origin: WEB_APP,
+          source: iframe().contentWindow,
+          ...from,
+        }),
+      );
+    });
+  const sayReady = (from?: MessageEventInit) =>
+    say({ type: "commentarium.frame.ready" }, from);
+
+  const relayPosted = (pageUrl: string, exact: string) =>
+    act(() => {
+      dispatchChromeMessage({
+        type: "commentarium.bubbles.posted",
+        pageUrl,
+        anchor: quote(exact),
+      });
+    });
+
+  const marked = (name = "commentarium-quote") =>
+    [...(CSS.highlights.get(name) ?? [])].map(String);
+
+  it("holds a quote until the web app is ready, then hands it over once", () => {
+    openPanel("It rains");
+    const inbox = listen();
+    let focused: Element | null = null;
+    inbox.mockImplementation(() => (focused = document.activeElement));
+    expect(inbox).not.toHaveBeenCalled();
+
+    sayReady();
+    sayReady();
+    expect(inbox.mock.calls).toEqual([compose("It rains")]);
+    // The editor can't take the focus into an iframe that doesn't have it.
+    expect(focused).toBe(iframe());
+
+    openPanel("The sun shines");
+    expect(inbox).toHaveBeenLastCalledWith(...compose("The sun shines"));
+    // Not again later: the user may have posted or removed it by then.
+    toggle();
+    openPanel();
+    expect(inbox).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not take the focus into a panel that was closed meanwhile", () => {
+    openPanel("It rains");
+    const inbox = listen();
+    toggle();
+    sayReady();
+    expect(document.activeElement).not.toBe(iframe());
+    toggle();
+    expect(inbox.mock.calls).toEqual([compose("It rains")]);
+  });
+
+  it("never hands a quote to the iframe of the page before", async () => {
+    openPanel();
+    sayReady();
+    const oldFrame = iframe().contentWindow;
+    const oldInbox = listen();
+    toggle();
+    await navigate("/next");
+
+    openPanel("It rains");
+    const inbox = listen();
+    sayReady({ source: oldFrame });
+    expect(inbox).not.toHaveBeenCalled();
+    sayReady();
+    expect(inbox.mock.calls).toEqual([compose("It rains")]);
+    expect(oldInbox).not.toHaveBeenCalled();
+  });
+
+  it("follows a navigation while open, and drops the waiting quote", async () => {
+    openPanel("It rains");
+    const before = iframe();
+    await navigate("/next#part");
+    expect(iframe()).not.toBe(before);
+    expect(shownPage()).toBe(`${location.origin}/next`);
+
+    const inbox = listen();
+    sayReady();
+    expect(inbox).not.toHaveBeenCalled();
+  });
+
+  it("loads nothing for a navigation while closed", async () => {
+    await navigate("/next");
+    expect(iframe()).toBeNull();
+
+    toggle();
+    toggle();
+    await navigate("/later");
+    expect(shownPage()).toBe(`${location.origin}/next`);
+  });
+
+  it("keeps the iframe while closed, so a half-written comment survives", async () => {
+    openPanel();
+    const before = iframe();
+    toggle();
+    expect(iframe()).toBe(before);
+    toggle();
+    await navigate("/#part");
+    openPanel("It rains");
+    expect(iframe()).toBe(before);
+    expect(chrome.runtime.onMessage.addListener).toHaveBeenCalledTimes(1);
+  });
+
+  it("scrolls to a quote for the web app, or tells it that it is gone", () => {
+    openPanel();
+    const inbox = listen();
+    say(focusAnchor("It rains"));
+    expect(marked("commentarium-quote-focus")).toEqual(["It rains"]);
+    expect(inbox).not.toHaveBeenCalled();
+
+    say(focusAnchor("It snows"));
+    expect(inbox.mock.calls).toEqual([
+      [{ type: "commentarium.host.anchorMissing" }, WEB_APP],
+    ]);
+  });
+
+  it.each([
+    ["another origin", () => ({ origin: location.origin })],
+    ["another window", () => ({ source: window })],
+    [
+      "a script, with the right origin and source",
+      () => {
+        vi.mocked(isTrustedEvent).mockReset(); // back to the real one
+        return {};
+      },
+    ],
+  ])("ignores messages from %s", (_name, from) => {
+    openPanel("It rains");
+    const inbox = listen();
+    sayReady(from());
+    say(focusAnchor("It rains"), from());
+    say(focusAnchor("It snows"), from());
+    expect(inbox).not.toHaveBeenCalled();
+    expect(marked("commentarium-quote-focus")).toEqual([]);
+  });
+
+  it("marks a sentence that the user just quoted, until the page changes", async () => {
+    const here = `${location.origin}/`;
+    relayPosted(`${location.origin}/other`, "The sun shines");
+    relayPosted(here, "It rains");
+    await navigate("/#part");
+    await wait(1000);
+    expect(marked()).toEqual(["It rains"]);
+
+    await navigate("/next");
+    await navigate("/");
+    relayPosted(here, "The sun shines");
+    await wait(1000);
+    expect(marked()).toEqual(["The sun shines"]);
+  });
+
+  it("forgets posted quotes when switched off, and takes none while off", async () => {
+    const here = `${location.origin}/`;
+    const switchTo = (offEverywhere: boolean) =>
+      act(() => chrome.storage.local.set({ [SETTINGS_KEY]: { offEverywhere } }));
+    relayPosted(here, "It rains");
+    await switchTo(true);
+    relayPosted(here, "The sun shines");
+    await switchTo(false);
+    await wait(5000);
+    expect(marked()).toEqual([]);
   });
 });
 

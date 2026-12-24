@@ -4,9 +4,10 @@ import { toPageUrl } from "./pageUrl";
 
 interface IFrameProps {
   url: string;
+  iframeRef?: React.Ref<HTMLIFrameElement>;
 }
 
-const IFrame: React.FC<IFrameProps> = ({ url }) => {
+const IFrame: React.FC<IFrameProps> = ({ url, iframeRef }) => {
   const pageUrl = toPageUrl(url);
   const [loading, setLoading] = useState(true);
 
@@ -29,7 +30,9 @@ const IFrame: React.FC<IFrameProps> = ({ url }) => {
       <iframe
         className={"commentarium-iframe-container" + (loading ? " hidden" : "")}
         key={pageUrl}
-        src={"https://commentarium.app/comments?url=" + encodeURIComponent(pageUrl) + "&surface=extension"}
+        ref={iframeRef}
+        // anchors=1 says that this version has the bridge (../panel/bridge.ts).
+        src={"https://commentarium.app/comments?url=" + encodeURIComponent(pageUrl) + "&surface=extension&anchors=1"}
         // The host page's own policy could otherwise put its full URL in Referer.
         referrerPolicy="strict-origin"
         onLoad={onLoad}

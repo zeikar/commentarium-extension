@@ -3,7 +3,7 @@ import { fireEvent, render } from "@testing-library/react";
 import IFrame from "./index";
 
 describe("IFrame", () => {
-  it("renders the commentarium URL with surface=extension appended", () => {
+  it("renders the commentarium URL with surface=extension and anchors=1 appended", () => {
     const { container } = render(<IFrame url="https://example.com/page?v=1" />);
     const iframe = container.querySelector("iframe");
     expect(iframe).not.toBeNull();
@@ -11,7 +11,7 @@ describe("IFrame", () => {
     expect(src).toBe(
       "https://commentarium.app/comments?url=" +
         encodeURIComponent("https://example.com/page?v=1") +
-        "&surface=extension",
+        "&surface=extension&anchors=1",
     );
   });
 
