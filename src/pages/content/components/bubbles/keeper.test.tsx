@@ -7,6 +7,7 @@ import {
   crowds,
   fakeLayout,
   openPage,
+  post,
   removePage,
   said,
   scrollTo,
@@ -61,6 +62,63 @@ describe("comments on the whole page", () => {
   it("are not shown without an edge", async () => {
     await openPage({ comments: {}, onAll, cornerCount: 4 });
     expect(creatures()).toHaveLength(0);
+  });
+
+  // Its top left, on a page that is not scrolled.
+  const topOf = (crowd: HTMLElement) => parseFloat(crowd.style.top);
+
+  it.each(
+    ["sticky", "fixed"].flatMap((position) =>
+      [0, 24].flatMap((gap) =>
+        ["a stranger", "the reader"].map((who) => ({ position, gap, who }))
+      )
+    )
+  )(
+    "by $who are not under a $position header $gap px above a box",
+    async ({ position, gap, who }) => {
+      const top = 64 + gap;
+      const html = `
+        <div at="0 0 1024 64" style="position: ${position}; background: red"></div>
+        <div at="500 ${top} 900 ${top + 300}" ${BOX}></div>
+        <div at="500 600 900 900" ${BOX}></div>`;
+      const isStranger = who === "a stranger";
+      await openPage({
+        comments: { "Gone.": ["Where?"] },
+        onAll: isStranger ? ["Nice page."] : [],
+        cornerCount: 1,
+        html,
+      });
+      if (!isStranger) await post("Nice page.");
+      expect(creatures()).toHaveLength(1);
+      expect(creatures()[0]).not.toHaveClass("covered");
+      expect(topOf(crowds()[0])).toBe(600);
+    }
+  );
+
+  it("are not under a header that waits further down either", async () => {
+    const html = `
+      <div at="0 900 1024 960" style="position: sticky; background: red"></div>
+      <div at="500 970 900 1200" ${BOX}></div>
+      <div at="500 1300 900 1500" ${BOX}></div>`;
+    await openPage({ onAll, cornerCount: 1, html });
+    await scrollTo(700);
+    expect(topOf(about()[0])).toBe(1300);
+  });
+
+  it("keep their place when the reader scrolls them under a header", async () => {
+    const html = `
+      <div at="0 0 1024 64" style="position: fixed; background: red"></div>
+      ${TWO_BOXES}`;
+    await openPage({ onAll, cornerCount: 1, html });
+    const header = document.querySelector("[at]")!;
+    window.scrollY = 380; // the top of the box is at 40
+    header.setAttribute("at", "0 380 1024 444");
+    fireEvent.scroll(document);
+    await wait(500);
+    fireEvent(window, new Event("resize"));
+    await wait(3000);
+    expect(topOf(about()[0]) + about()[0].offsetTop).toBe(420);
+    expect(about()[0].querySelector(".creature")).toHaveClass("covered");
   });
 
   it("say what they are about", async () => {

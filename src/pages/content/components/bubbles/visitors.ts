@@ -1,10 +1,11 @@
+import type { Bars } from "./bars";
 import type { Box } from "./bubbleShape";
 import { creatureFor } from "./creatureShapes";
 import { isNew } from "./groups";
 import { type Crew, moveCrew } from "./crew";
 import { isStillOver, perch } from "./perch";
 import { isStillFree, type Surroundings } from "./placement";
-import type { Speech } from "./speech";
+import { regionOf, type Speech } from "./speech";
 import type { Spot, Spots } from "./spots";
 import { type Ledge, ledgeLine, survey } from "./survey";
 
@@ -21,7 +22,11 @@ export class Visitors {
   // How far the page was scrolled when these crowds did not find a ledge.
   private readonly lookedAt = new Map<string, number>();
 
-  constructor(private readonly spots: Spots, private readonly speech: Speech) {}
+  constructor(
+    private readonly spots: Spots,
+    private readonly speech: Speech,
+    private readonly bars: Bars
+  ) {}
 
   /** The page has changed, and there may be other ledges. */
   lookAgain(): void {
@@ -85,6 +90,9 @@ export class Visitors {
     const [{ id }] = spot.crowd.comments;
     const isFirst = this.all()[0].crowd.id === id;
     const largest = isFirst ? LARGEST_FIRST : LARGEST;
+    // Close below a header it would be hidden under it for good. Whoever has a
+    // place goes under one now and then, when the page is scrolled.
+    taken.push(...this.bars.inkIn(regionOf(spot), spot.frame.element));
     const { x, y } = this.spots.corner(spot);
     return perch(
       creatureFor(id).shape,

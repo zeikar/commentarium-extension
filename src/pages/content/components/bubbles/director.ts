@@ -74,7 +74,7 @@ export class Director {
   ) {
     this.frames = new ScrollFrames(root);
     this.speech = new Speech(root, this.spots, this.bars);
-    this.visitors = new Visitors(this.spots, this.speech);
+    this.visitors = new Visitors(this.spots, this.speech, this.bars);
     const { signal } = this.listening;
     // Before the page can keep an event to itself.
     const early = { capture: true, passive: true, signal };

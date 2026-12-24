@@ -118,6 +118,12 @@ export function theWindow(): Box {
 }
 
 function inkOf(bar: Bar): Box[] {
+  const { at, isFixed } = bar;
+  if (!touch(at, theWindow())) {
+    // Nothing can be found out about it there. What is fixed stays away, and
+    // what is sticky comes along with the page.
+    return isFixed ? [] : [shift(at, -at.left, -at.top)];
+  }
   return (bar.ink ??= lookAt(bar));
 }
 
