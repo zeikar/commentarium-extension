@@ -13,6 +13,9 @@ import { shadowRoot } from "./shadowHost";
 import { usePageBubbles } from "./usePageBubbles";
 
 const PASS_DELAY_MS = 1000;
+// A pass over a very long page blocks it for a while. On one that never rests
+// the next pass waits this many times as long, so 5% of the time at most.
+const PASS_REST_FACTOR = 20;
 const FLASH_MS = 2000;
 
 const OWN_ROOTS = "#commentarium-content-view-root, #commentarium-bubbles-root";
@@ -53,19 +56,22 @@ export default function BubbleLayer({
 function useSentenceMarks(anchors: CommentAnchor[]) {
   const latest = useRef(anchors);
   const pendingPass = useRef<number>();
+  const lastPassMs = useRef(0);
 
   // The first request sets the time and later ones don't move it. A page that
   // never stops changing would otherwise put the pass off for good.
   const requestPass = useCallback(() => {
     pendingPass.current ??= window.setTimeout(() => {
       pendingPass.current = undefined;
+      const startedAt = performance.now();
       const index = buildTextIndex();
       const ranges = latest.current.map((a) => resolveAnchor(a, index));
       setHighlight(
         "commentarium-quote",
         ranges.filter((range) => range !== null)
       );
-    }, PASS_DELAY_MS);
+      lastPassMs.current = performance.now() - startedAt;
+    }, Math.max(PASS_DELAY_MS, PASS_REST_FACTOR * lastPassMs.current));
   }, []);
 
   useEffect(() => {
@@ -109,18 +115,7 @@ const focusAnchor: FocusAnchor = (anchor) => {
   const range = resolveAnchor(anchor, buildTextIndex());
   if (!range) return false;
 
-  // Only elements can be scrolled to through every scroller around them. The
-  // sentence may be far from the middle of a long one, hence the second step.
-  // Instant, or the second would measure before the first has moved.
-  range.startContainer.parentElement?.scrollIntoView({
-    behavior: "instant",
-    block: "center",
-  });
-  const { top, height } = range.getBoundingClientRect();
-  window.scrollBy({
-    behavior: "instant",
-    top: top + height / 2 - window.innerHeight / 2,
-  });
+  scrollToMiddle(range);
 
   window.clearTimeout(flash);
   setHighlight("commentarium-quote-focus", [range]);
@@ -130,3 +125,30 @@ const focusAnchor: FocusAnchor = (anchor) => {
   );
   return true;
 };
+
+/**
+ * Only elements can be scrolled to, and the sentence may be far from the middle
+ * of a long one. So after that it is centered in each scroller around it, from
+ * the inside out. Instant, or a step would measure before the last has moved.
+ */
+function scrollToMiddle(range: Range): void {
+  const behavior = "instant";
+  const parent = range.startContainer.parentElement;
+  parent?.scrollIntoView({ behavior, block: "center" });
+
+  const center = (scroller: Element | Window, middle: number) => {
+    const { top, height } = range.getBoundingClientRect();
+    scroller.scrollBy({ behavior, top: top + height / 2 - middle });
+  };
+  // Does nothing to the elements that don't scroll. The scrolling element
+  // stands for the window, whose middle is not that element's.
+  for (
+    let element = parent;
+    element && element !== document.scrollingElement;
+    element = element.parentElement
+  ) {
+    const { top, height } = element.getBoundingClientRect();
+    center(element, top + height / 2);
+  }
+  center(window, window.innerHeight / 2);
+}

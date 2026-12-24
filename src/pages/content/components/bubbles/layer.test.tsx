@@ -201,6 +201,28 @@ describe("watching", () => {
     expect(vi.mocked(buildTextIndex).mock.calls.length).toBeLessThanOrEqual(3);
   });
 
+  it("leaves a page alone for 20 times as long as the last pass took", async () => {
+    sendMessage.mockResolvedValue(hit("It rains"));
+    vi.mocked(buildTextIndex).mockImplementationOnce(() => {
+      vi.advanceTimersByTime(300);
+      return { text: "", runs: [] };
+    });
+    await mountLayer();
+    await wait(1000);
+    expect(buildTextIndex).toHaveBeenCalledTimes(1);
+
+    clock().data = "1";
+    await wait(5900);
+    expect(buildTextIndex).toHaveBeenCalledTimes(1);
+    await wait(100);
+    expect(buildTextIndex).toHaveBeenCalledTimes(2);
+    expect(marked()).toEqual(["It rains"]);
+
+    clock().data = "2";
+    await wait(1000);
+    expect(buildTextIndex).toHaveBeenCalledTimes(3);
+  });
+
   it("follows edits, class changes and resizes", async () => {
     sendMessage.mockResolvedValue(hit("It rains", "sun shines"));
     await mountLayer();
@@ -256,10 +278,10 @@ describe("watching", () => {
 });
 
 describe("focusAnchor", () => {
+  const rangeBox = vi.spyOn(Range.prototype, "getBoundingClientRect");
+
   it("scrolls to the sentence and flashes it, switched off as well", async () => {
-    vi.spyOn(Range.prototype, "getBoundingClientRect").mockReturnValueOnce(
-      new DOMRect(0, 3000, 100, 20)
-    );
+    rangeBox.mockReturnValue(new DOMRect(0, 3000, 100, 20));
     await mountLayer({ on: false });
 
     expect(focusRef.current!(quote("sun shines"))).toBe(true);
@@ -280,6 +302,25 @@ describe("focusAnchor", () => {
     expect(marked("commentarium-quote-focus")).toEqual(["It rains"]);
     await wait(500);
     expect(marked("commentarium-quote-focus")).toEqual([]);
+  });
+
+  it("also centers it in a part of the page that scrolls by itself", async () => {
+    document.body.innerHTML = "<main><pre>A long log. The sentence.</pre></main>";
+    const main = document.querySelector("main")!;
+    main.getBoundingClientRect = () => new DOMRect(0, 100, 500, 400);
+    let top = 5000;
+    main.scrollBy = (options?: number | ScrollToOptions) => {
+      top -= (options as ScrollToOptions).top!;
+    };
+    rangeBox.mockImplementation(() => new DOMRect(0, top, 100, 20));
+    await mountLayer();
+
+    expect(focusRef.current!(quote("The sentence"))).toBe(true);
+    expect(top + 10).toBe(100 + 400 / 2);
+    expect(window.scrollBy).toHaveBeenCalledWith({
+      behavior: "instant",
+      top: 300 - window.innerHeight / 2,
+    });
   });
 
   it("says so when the sentence is not on the page", async () => {

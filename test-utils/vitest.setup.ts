@@ -36,6 +36,7 @@ class HighlightStub extends Set<AbstractRange> {
 
 // Scrolling and measuring need layout too. Everything is at the top left.
 Element.prototype.scrollIntoView = vi.fn();
+Element.prototype.scrollBy = () => {};
 window.scrollBy = vi.fn();
 Range.prototype.getBoundingClientRect = () => new DOMRect();
 
