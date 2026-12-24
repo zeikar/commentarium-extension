@@ -142,7 +142,12 @@ interface WordsProps {
 function Words({ text, label, size, onShow }: WordsProps) {
   const { innerWidth, cut } = size;
   return (
-    <div className="text" dir="auto" style={{ width: innerWidth }}>
+    <div
+      className="text"
+      dir="auto"
+      tabIndex={-1} // for a click, see user-select in bubbles.scss
+      style={{ width: innerWidth }}
+    >
       {splitShouts(cut ?? text).map((part, i) =>
         i % 2 ? (
           <b key={i} className="loud">

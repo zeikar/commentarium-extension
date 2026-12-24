@@ -28,6 +28,13 @@
   }
 }
 
+// What strangers wrote is not part of the page that the reader selects and
+// copies. Only the words of the bubble in use can be, and they still are when
+// the pointer has left it.
+:not(.bubble:is(:hover, :focus-within) :is(.text, .text *, .list, .list *)) {
+  user-select: none !important;
+}
+
 $ink: #141210;
 $link: #1c49d8;
 $focus: #2f64ff;

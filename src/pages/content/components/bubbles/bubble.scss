@@ -165,6 +165,7 @@
   overscroll-behavior: contain;
   scroll-behavior: smooth;
   scroll-snap-type: y mandatory;
+  user-select: text;
   scrollbar-width: thin;
   scrollbar-color: #b9b4ab transparent;
 }

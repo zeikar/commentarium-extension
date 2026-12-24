@@ -15,6 +15,7 @@ function compile(folder: string, file: string): string {
   return compileString(source).css;
 }
 const css = compile(FOLDER, "style.scss");
+const bubbles = compile(`${FOLDER}components/bubbles/`, "bubbles.scss");
 
 it("keeps the close button off the menu button on a page that widens buttons", () => {
   document.head.innerHTML = `<style>${css}</style>
@@ -43,9 +44,23 @@ it("has nothing but colors in the marks, or every frame would be slow", () => {
 });
 
 it("lets no page hide the bubbles' root or give it a size", () => {
-  const css = compile(`${FOLDER}components/bubbles/`, "bubbles.scss");
-  const [, host] = /:host \{([^}]*)\}/.exec(css)!;
+  const [, host] = /:host \{([^}]*)\}/.exec(bubbles)!;
   // Among important rules those of :host win over the page's.
   expect(host).toContain("all: initial !important");
   expect(host).not.toMatch(/[^t];/);
+});
+
+it("lets only the words of the bubble in use be selected and copied", () => {
+  document.head.innerHTML = `<style>${bubbles}</style>`;
+  const bubble =
+    '<div class="bubble"><p class="text" tabindex="-1">Hm <b>YES</b></p>' +
+    '<button class="open-panel">Open in panel</button></div>';
+  document.body.innerHTML =
+    '<button class="creature"><i>z</i></button>' + bubble + bubble;
+  document.querySelector<HTMLElement>(".text")!.focus();
+  const canBeSelected = [...document.body.querySelectorAll("*")].filter(
+    (e) => getComputedStyle(e).getPropertyValue("user-select") !== "none"
+  );
+  const text = document.querySelector(".text")!;
+  expect(canBeSelected).toEqual([text, text.querySelector("b")]);
 });
