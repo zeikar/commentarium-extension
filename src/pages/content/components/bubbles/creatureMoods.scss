@@ -30,6 +30,11 @@
   translate: 0 6px;
 }
 
+// With their eyes at the very top they would be two bumps without a face.
+.asleep.stalk-eyed:is(.peek, .lean) .pop {
+  translate: 0 -4px;
+}
+
 .asleep.hang {
   .drawing {
     animation-duration: 88s;

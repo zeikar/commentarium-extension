@@ -76,6 +76,7 @@ export default function Creature({
       className={
         `creature ${pose} ${state}` +
         (fromLeft ? " from-left" : "") +
+        (SHAPES[shape].eyesStickOut ? " stalk-eyed" : "") +
         (blinking ? " blinking" : "") +
         (isCovered ? " covered" : "")
       }
