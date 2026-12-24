@@ -55,8 +55,11 @@ export function randomPage(seed: number) {
           const sentence = { ...line, right: between(left + 40, end) };
           lines.push({
             lines: [sentence],
-            lineEnd: end,
-            endsBlock: n === 1,
+            side: "right",
+            ends: {
+              left: { at: 0, x: left, endsBlock: false },
+              right: { at: 0, x: end, endsBlock: n === 1 },
+            },
           });
         }
         y += between(0, 20);
@@ -67,6 +70,7 @@ export function randomPage(seed: number) {
   const scene: Scene = {
     sentence: lines[Math.floor(random() * lines.length)],
     near,
+    columns: [],
     taken: [],
     bounds: { left: 0, top: 0, right: width, bottom: HEIGHT },
   };

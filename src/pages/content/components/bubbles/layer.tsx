@@ -36,6 +36,7 @@ interface BubbleLayerProps {
   on: boolean; // the settings, for this site
   quiet: boolean; // nobody speaks without being asked
   introduced: boolean; // the keeper has said what this is, on some page
+  isPanelOpen: boolean;
   onOpenPanel: (anchor?: CommentAnchor) => void;
   focusRef: React.Ref<FocusAnchor>;
   postedRef: React.Ref<AddPosted>;
@@ -50,13 +51,16 @@ export default function BubbleLayer({
   on,
   quiet,
   introduced,
+  isPanelOpen,
   onOpenPanel,
   focusRef,
   postedRef,
 }: BubbleLayerProps) {
   const { comments, config, addPosted } = usePageBubbles(pageUrl, on);
   const crowds = useCrowds(comments, config?.cornerCount ?? 0);
-  const Stage = useLazy(loadStage, comments.length > 0);
+  // The page can tell when it is loaded. So that is not when its visitor has
+  // written the first comment, but before they do.
+  const Stage = useLazy(loadStage, comments.length > 0 || (on && isPanelOpen));
   const [quote, forgetQuote] = useSelectedQuote(
     config?.selectionEnabled ? config.quoteMaxLength : 0
   );

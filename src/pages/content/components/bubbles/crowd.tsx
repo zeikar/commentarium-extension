@@ -14,6 +14,7 @@ import { creatureFor } from "./creatureShapes";
 import type { Director } from "./director";
 import { FRONT, headOf, type Slot } from "./crew";
 import { isNew } from "./groups";
+import { INERT } from "./inert";
 import { shadowRoot } from "./shadowHost";
 import {
   crewFor,
@@ -46,6 +47,8 @@ export default memo(function CrowdView({
   const { id, comments } = crowd;
   const { speech } = director;
   const { stroke, slots } = spot.crew ? crewFor(spot, say?.who ?? 0) : NO_CREW;
+  const missing = comments.length - slots.length;
+  const isOwn = !!heard(spot)?.isPosted;
   const speaker = speakerOf(spot);
   const { isStartled, isOpen } = useFright(say);
 
@@ -89,6 +92,7 @@ export default memo(function CrowdView({
         event.preventDefault();
         close();
       }}
+      {...(isNew(crowd) && INERT)}
     >
       <MarksDrawing spot={spot} />
       {stroke && <StrokeDrawing stroke={stroke} isCovered={covered.stroke} />}
@@ -109,18 +113,30 @@ export default memo(function CrowdView({
             {...drawn}
             left={box.left}
             top={box.top}
-            state={stateOf(i, speaker, say, isStartled)}
+            state={stateOf(i, speaker, spot, isStartled)}
             isExpanded={isBehind ? say?.who === "all" : undefined}
             isCovered={covered.slots[i]}
             look={lookAt(slots[i], slots[speaker])}
             snore={spot.snore?.slot === i ? spot.snore : undefined}
+            isInert={comments[who].isPosted}
             onClick={() => act(() => speech.poke(id, isBehind ? "all" : who))}
           />
         );
       })}
+      {missing > 0 && slots.length > 0 && slots.length <= FRONT && (
+        <Others
+          count={missing}
+          slot={slots[slots.length - 1]}
+          isCovered={covered.slots[slots.length - 1]}
+          label={`Show all ${comments.length} comments`}
+          isExpanded={say?.who === "all"}
+          onClick={() => act(() => speech.poke(id, "all"))}
+        />
+      )}
       {say?.place && isOpen && (
         <Bubble
           key={say.turn}
+          isInert={isOwn}
           isSettled={isOver(say.since)}
           content={say.content}
           place={say.place}
@@ -148,10 +164,12 @@ export default memo(function CrowdView({
 function stateOf(
   i: number,
   speaker: number,
-  say: Say | null,
+  { say, covered }: Spot,
   isStartled: boolean
 ): CreatureState {
   if (!say) return "asleep";
+  // An open mouth without any words looks like a mistake.
+  if (covered.bubble) return "listening";
   if (say.who === "all" || "hush" in say.content || i !== speaker) {
     return "listening";
   }
@@ -193,53 +211,76 @@ function useFright(say: Say | null) {
   };
 }
 
+interface OthersProps {
+  count: number;
+  slot: Slot; // the last one there is
+  label: string; // for screen readers
+  isCovered?: boolean;
+  isExpanded: boolean;
+  onClick: () => void;
+}
+
+/** How many more there are, where nobody in the back shows it. */
+function Others(props: OthersProps) {
+  const { count, slot, label, isCovered, isExpanded, onClick } = props;
+  const { left, right, bottom } = slot.box;
+  return (
+    <button
+      className={
+        `others ${slot.pose}` +
+        (slot.fromLeft ? " from-left" : "") +
+        (isCovered ? " covered" : "")
+      }
+      style={{ left: slot.fromLeft ? left : right, top: bottom }}
+      aria-label={label}
+      aria-expanded={isExpanded}
+      onClick={onClick}
+    >
+      <span {...INERT}>+{count}</span>
+    </button>
+  );
+}
+
 // Red, green and blue of what is behind the words, and none of it for the words.
 const ON_LIGHT = "1 0 0 0 0  0 .88 0 0 0  0 0 .3 0 0  0 0 0 1 0"; // #ffe14d
 const ON_DARK = ".51 0 0 0 .49  0 .65 0 0 .35  0 0 1 0 0  0 0 0 1 0"; // #7d5800
 
 /**
- * What highlights.ts does for all others, for a comment that the page must not
- * know of. It lies over the words, so it changes the color of what it is on.
+ * The marker on the words where highlights.ts does not draw it: the underlines,
+ * and all of it for a comment that the page must not know of. That lies over
+ * the words, so it changes the color of what it is on.
  */
 function MarksDrawing({ spot }: { spot: Spot }) {
-  const { crowd, marks, covered, isDark } = spot;
+  const { crowd, crew, marks, covered, isDark } = spot;
   const marker = useId();
-  if (!marks) return null;
   const comment = heard(spot);
-  const says = comment?.isPosted ? creatureFor(comment.id).color : "nothing";
-  const draw = (className: string, lines: Box[], backdropFilter?: string) =>
-    lines.map(({ left, top, right, bottom }, i) => (
-      <i
-        key={i}
-        className={className}
-        style={{
-          left,
-          top,
-          width: right - left,
-          height: bottom - top,
-          backdropFilter,
-        }}
-      />
-    ));
+  const isMarked = isNew(crowd);
+  const says = comment && creatureFor(comment.id).color;
+  const draw = (className: string, line: Box, key: number) => {
+    const { left, top, right, bottom } = line;
+    const size = { width: right - left, height: bottom - top };
+    const backdropFilter =
+      isMarked && className === "quoted" ? `url("#${marker}")` : undefined;
+    const style = { left, top, ...size, backdropFilter };
+    return <i key={key} className={className} style={style} />;
+  };
   return (
     <div className={`marks says-${says}${covered.stroke ? " covered" : ""}`}>
-      <svg width="0" height="0" aria-hidden="true">
-        <filter id={marker} colorInterpolationFilters="sRGB">
-          <feColorMatrix values={isDark ? ON_DARK : ON_LIGHT} />
-        </filter>
-      </svg>
-      {draw(
-        "quoted",
-        marks.sentence,
-        isNew(crowd) ? `url("#${marker}")` : undefined
+      {isMarked && (
+        <svg width="0" height="0" aria-hidden="true">
+          <filter id={marker} colorInterpolationFilters="sRGB">
+            <feColorMatrix values={isDark ? ON_DARK : ON_LIGHT} />
+          </filter>
+        </svg>
       )}
-      {draw("trail", marks.rest)}
+      {(isMarked || comment) && marks.map((line, i) => draw("quoted", line, i))}
+      {crew?.trail.map((line, i) => draw("trail", line, i))}
     </div>
   );
 }
 
 function StrokeDrawing({
-  stroke: { path, box, bend },
+  stroke: { path, box, bend, isMirrored },
   isCovered,
 }: {
   stroke: Stroke;
@@ -251,7 +292,13 @@ function StrokeDrawing({
     <svg
       className={isCovered ? "stroke covered" : "stroke"}
       aria-hidden="true"
-      style={{ left, top, width: right - left, height: bottom - top }}
+      style={{
+        left,
+        top,
+        width: right - left,
+        height: bottom - top,
+        transform: isMirrored ? "scaleX(-1)" : undefined,
+      }}
     >
       <linearGradient
         id={gradient}

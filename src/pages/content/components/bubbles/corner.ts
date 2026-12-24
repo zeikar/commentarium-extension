@@ -19,6 +19,14 @@ export class Corner {
 
   constructor(private readonly bars: Bars) {}
 
+  /** Whether it had one until now. */
+  leave(): boolean {
+    if (!this.slot) return false;
+    this.slot = undefined;
+    this.close();
+    return true;
+  }
+
   /** After something has moved. Whether the keeper had to as well. */
   update(): boolean {
     const { innerHeight: height, scrollY } = window;

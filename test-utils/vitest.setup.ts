@@ -54,6 +54,16 @@ globalThis.ResizeObserver = class {
   unobserve() {}
   disconnect() {}
 };
+// Everything that is observed can be seen at once.
+globalThis.IntersectionObserver = class {
+  constructor(private readonly callback: IntersectionObserverCallback) {}
+  observe(target: Element) {
+    const entry = { target, isVisible: true } as IntersectionObserverEntry;
+    this.callback([entry], this as unknown as IntersectionObserver);
+  }
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof IntersectionObserver;
 window.requestIdleCallback = (callback) =>
   window.setTimeout(
     () => callback({ didTimeout: false, timeRemaining: () => 10 }),

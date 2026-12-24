@@ -22,6 +22,8 @@ const CONTROLS = [
 const PICTURES = "img, svg";
 const ICON_SIZE = 80; // px. Smaller pictures are mostly buttons or links
 const SHORTEST_RULE = 320; // px, for a ledge
+const MOST_LINES_AFTER = 6; // for the marker to run on under all of them
+const BULLET = { width: 30, height: 24 }; // px, beside an item of a list
 
 /**
  * What there is to cover in a part of the page. Leaves out what does not
@@ -38,6 +40,7 @@ export function survey(root: Element, region: Box, isNow = false): Surveyed {
     ledges: [],
   };
   const range = document.createRange();
+  const painted: Painted[] = [];
 
   const addText = (node: Text, clip: Box) => {
     if (!/\S/.test(node.data)) return;
@@ -84,9 +87,13 @@ export function survey(root: Element, region: Box, isNow = false): Surveyed {
       if (isBox(seen, 3) && style.visibility === "visible") {
         const thing = { element, rect, clip };
         if (addThing(found, thing, seen)) return;
-        addFrame(found, thing, style, paper);
+        addFrame(found, thing, style, paper, painted);
+        addBullet(found, rect, style);
       }
-      if (opacityOf(style.backgroundColor) > 0.1) paper = style.backgroundColor;
+      if (opacityOf(style.backgroundColor) > 0.1) {
+        paper = style.backgroundColor;
+        painted.push({ box: rect, color: paper });
+      }
     }
     if (element.shadowRoot) visitAll(element.shadowRoot, clip, paper);
     visitAll(element, clip, paper);
@@ -94,6 +101,12 @@ export function survey(root: Element, region: Box, isNow = false): Surveyed {
 
   visitAll(root, region, getComputedStyle(root).backgroundColor);
   return found;
+}
+
+/** A part of the page that has a color of its own, in the order of the page. */
+interface Painted {
+  box: Box;
+  color: string;
 }
 
 interface Thing {
@@ -129,7 +142,8 @@ function addFrame(
   found: Surveyed,
   thing: Thing,
   style: CSSStyleDeclaration,
-  paper: string
+  paper: string,
+  painted: Painted[]
 ): void {
   const rect = belowCaption(thing.element, thing.rect);
   const box = shared(rect, thing.clip);
@@ -142,7 +156,9 @@ function addFrame(
   const [top, bottom] = [hasLine("top"), hasLine("bottom")];
   if (isPainted || (top && bottom && hasLine("left"))) {
     found.frames.push(box);
-    if (isRoomy(rect)) addLedge(found, thing, false);
+    // A white page under a white header has no edge to look over.
+    const hasEdge = top || colorAbove(rect, painted, paper) !== backgroundColor;
+    if (hasEdge && isRoomy(rect)) addLedge(found, thing, false);
     return;
   }
   const isLong = rect.right - rect.left >= SHORTEST_RULE;
@@ -154,6 +170,30 @@ function addFrame(
     found.rules.push({ ...box, top: box.bottom - 1 });
     if (isLong) addLedge(found, thing, true);
   }
+}
+
+function colorAbove(
+  { left, top, right }: Box,
+  painted: Painted[],
+  paper: string
+): string {
+  const x = (left + right) / 2;
+  const above = { left: x, top: top - 2, right: x, bottom: top - 2 };
+  return painted.findLast(({ box }) => touch(above, box))?.color ?? paper;
+}
+
+/** The number or the dot of a list. It is no text, but no less of a word. */
+function addBullet({ words }: Surveyed, box: Box, style: CSSStyleDeclaration) {
+  const { display, listStyleType, listStyleImage, direction } = style;
+  if (display !== "list-item") return;
+  if (listStyleType === "none" && listStyleImage === "none") return;
+  const { left, top, right } = box;
+  const bottom = Math.min(box.bottom, top + BULLET.height);
+  words.push(
+    direction === "rtl"
+      ? { left: right, top, right: right + BULLET.width, bottom }
+      : { left: left - BULLET.width, top, right: left, bottom }
+  );
 }
 
 /** Not a badge, and not a part of the page that is as wide as all of it. */
@@ -236,25 +276,40 @@ export function opacityOf(color: string): number {
   return alpha ? Number(alpha[1]) : 1;
 }
 
-export interface MeasuredSentence extends Sentence {
-  rest: Range | null; // the words after it in its last line
-}
-
 /**
- * Null when it is out of sight, as in a text that is folded away. Its last
- * line goes on to the end of the block, or that of the whole row in a table.
+ * Null when it is out of sight, as in a text that is folded away. The line it
+ * ends in goes on to the end of the block, or that of the whole row in a table.
  */
 export function measureSentence(
   range: Range,
   isInRow = false
-): MeasuredSentence | null {
+): Sentence | null {
   const lines = linesOf(range);
   const last = lines[lines.length - 1];
   if (!last || isCutOff(range, last)) return null;
-  const root = isInRow
-    ? document.body
-    : blockAround(range.commonAncestorContainer);
-  return { lines, ...restOfLine(range, last, root) };
+  const block = blockAround(range.commonAncestorContainer);
+  const root = isInRow ? document.body : block;
+  const before = restOfLine(lines[0], textBefore(range, root));
+  const after = restOfLine(last, textAfter(range, root));
+  const [first, end] = [0, lines.length - 1];
+  const rest = { lines, after: linesAfter(range, block) };
+  return getComputedStyle(block).direction === "rtl"
+    ? {
+        ...rest,
+        side: "left",
+        ends: {
+          left: { at: end, x: after.left, endsBlock: after.endsBlock },
+          right: { at: first, x: before.right, endsBlock: false },
+        },
+      }
+    : {
+        ...rest,
+        side: "right",
+        ends: {
+          left: { at: first, x: before.left, endsBlock: false },
+          right: { at: end, x: after.right, endsBlock: after.endsBlock },
+        },
+      };
 }
 
 /** Its text, line by line. */
@@ -266,27 +321,45 @@ export function linesOf(range: Range): Box[] {
     part.selectNodeContents(node);
     if (node === range.startContainer) part.setStart(node, range.startOffset);
     if (node === range.endContainer) part.setEnd(node, range.endOffset);
-    for (const { left, top, right, bottom } of part.getClientRects()) {
-      if (right - left < 0.5) continue;
-      const line = lines[lines.length - 1];
-      if (line && top < line.bottom - 6 && bottom > line.top + 6) {
-        line.left = Math.min(line.left, left);
-        line.top = Math.min(line.top, top);
-        line.right = Math.max(line.right, right);
-        line.bottom = Math.max(line.bottom, bottom);
-      } else lines.push({ left, top, right, bottom });
-    }
+    for (const rect of part.getClientRects()) addToLines(lines, rect);
     if (node === range.endContainer) break;
   }
   return lines;
 }
 
-/** The text nodes in there from this one on. */
-function* textFrom(start: Node, root: Element): Generator<Text> {
+function linesAfter(range: Range, block: Element): Box[] | undefined {
+  const lines: Box[] = [];
+  for (const rect of textAfter(range, block)) {
+    addToLines(lines, rect);
+    if (lines.length > MOST_LINES_AFTER) return undefined;
+  }
+  return lines;
+}
+
+function addToLines(lines: Box[], rect: Box): void {
+  const { left, top, right, bottom } = rect;
+  if (right - left < 0.5) return;
+  const line = lines[lines.length - 1];
+  if (line && top < line.bottom - 6 && bottom > line.top + 6) {
+    line.left = Math.min(line.left, left);
+    line.top = Math.min(line.top, top);
+    line.right = Math.max(line.right, right);
+    line.bottom = Math.max(line.bottom, bottom);
+  } else lines.push({ left, top, right, bottom });
+}
+
+/** The text nodes in there from this one on, or back from it. */
+function* textFrom(
+  start: Node,
+  root: Element,
+  isBackwards = false
+): Generator<Text> {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   walker.currentNode = start;
   if (start instanceof Text) yield start;
-  while (walker.nextNode()) yield walker.currentNode as Text;
+  while (isBackwards ? walker.previousNode() : walker.nextNode()) {
+    yield walker.currentNode as Text;
+  }
 }
 
 function blockAround(node: Node): Element {
@@ -300,57 +373,46 @@ function blockAround(node: Node): Element {
   return element;
 }
 
-function restOfLine(
-  range: Range,
-  line: Box,
+/** Where the text after it in there is, one piece of a line after the other. */
+function* textAfter(
+  { endContainer, endOffset }: Range,
   root: Element
-): Omit<MeasuredSentence, "lines"> {
-  const { endContainer, endOffset } = range;
-  const rest = document.createRange();
-  rest.setStart(endContainer, endOffset);
-  let lineEnd = line.right;
-  const isOnLine = ({ top, bottom }: DOMRect) =>
-    top < line.bottom - 2 && bottom > line.top + 2;
-  const done = (endsBlock: boolean) => ({
-    lineEnd,
-    endsBlock,
-    rest: rest.collapsed ? null : rest,
-  });
-
+): Generator<DOMRect> {
   const part = document.createRange();
   for (const node of textFrom(endContainer, root)) {
-    const from = node === endContainer ? endOffset : 0;
-    part.setStart(node, from);
-    part.setEnd(node, node.length);
-    const rects = [...part.getClientRects()].filter(({ width }) => width > 0.5);
-    const next = rects.find((rect) => !isOnLine(rect));
-    for (const rect of rects) {
-      if (isOnLine(rect)) lineEnd = Math.max(lineEnd, rect.right);
-    }
-    if (next) {
-      if (next !== rects[0]) rest.setEnd(node, lineBreak(part, isOnLine));
-      return done(next.top - line.bottom > (line.bottom - line.top) * 0.6);
-    }
-    if (rects.length > 0) rest.setEnd(node, node.length);
+    part.selectNodeContents(node);
+    if (node === endContainer) part.setStart(node, endOffset);
+    yield* part.getClientRects();
   }
-  return done(true);
 }
 
-/** Where the text of a range goes on in the next line. */
-function lineBreak(
-  { startContainer, startOffset, endOffset }: Range,
-  isOnLine: (rect: DOMRect) => boolean
-): number {
-  const probe = document.createRange();
-  let [onLine, after] = [startOffset, endOffset];
-  while (after - onLine > 1) {
-    const middle = (onLine + after) >> 1;
-    probe.setStart(startContainer, startOffset);
-    probe.setEnd(startContainer, middle);
-    if ([...probe.getClientRects()].every(isOnLine)) onLine = middle;
-    else after = middle;
+/** And before it, beginning with what is closest. */
+function* textBefore(
+  { startContainer, startOffset }: Range,
+  root: Element
+): Generator<DOMRect> {
+  const part = document.createRange();
+  for (const node of textFrom(startContainer, root, true)) {
+    part.selectNodeContents(node);
+    if (node === startContainer) part.setEnd(node, startOffset);
+    yield* [...part.getClientRects()].reverse();
   }
-  return onLine;
+}
+
+/** How far a line goes on with this text, up to the first in another line. */
+function restOfLine(line: Box, text: Iterable<DOMRect>) {
+  let { left, right } = line;
+  for (const rect of text) {
+    if (rect.width <= 0.5) continue;
+    if (rect.top >= line.bottom - 2 || rect.bottom <= line.top + 2) {
+      const gap = rect.top - line.bottom;
+      const endsBlock = gap > (line.bottom - line.top) * 0.6;
+      return { left, right, endsBlock };
+    }
+    left = Math.min(left, rect.left);
+    right = Math.max(right, rect.right);
+  }
+  return { left, right, endsBlock: true };
 }
 
 function isCutOff(range: Range, line: Box): boolean {
@@ -360,8 +422,10 @@ function isCutOff(range: Range, line: Box): boolean {
     // What scrolls has a clip of its own (scrollFrame.ts).
     if (scrolls(element, style) || staysPut(style)) return false;
     if (!clips(style)) continue;
-    const { right, bottom } = element.getBoundingClientRect();
+    const { left, top, right, bottom } = element.getBoundingClientRect();
     if (line.right > right + 2 || line.bottom > bottom + 6) return true;
+    // One that has slid away, as in a carousel.
+    if (line.right <= left || line.bottom <= top) return true;
   }
   return false;
 }

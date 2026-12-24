@@ -73,6 +73,7 @@ const layer = (props: Partial<Parameters<typeof BubbleLayer>[0]>) => (
     on
     quiet={false}
     introduced
+    isPanelOpen={false}
     onOpenPanel={() => {}}
     focusRef={focusRef}
     postedRef={postedRef}

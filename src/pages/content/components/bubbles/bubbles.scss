@@ -1,16 +1,18 @@
 // For the inside of the shadow root only (shadowHost.ts). ::highlight() rules
 // style the page's own text, so they are in ../../style.scss.
 //
-// A page rule that matches the host, like `* { color: red }`, wins over
-// :host. What must look a certain way is set on the elements inside.
+// A page rule that matches the host, like `* { color: red }`, wins over :host.
+// But with !important it is the other way around, and then a page can neither
+// give the host a size that is in the way of a click, nor hide it under one.
 :host {
-  all: initial;
+  all: initial !important;
   // Out of the flow, so that it takes no room at the end of the page.
   position: absolute !important;
   top: 0 !important;
   left: 0 !important;
   z-index: 2147483646 !important; // the panel is one higher
   display: block !important;
+  pointer-events: none !important;
 }
 
 // Whoever shows the page itself in full screen means it to be bare. Anything
@@ -46,13 +48,24 @@ $voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold", system-ui,
   overflow: clip;
 }
 
-// The page must not become wider when a bubble pops up at its edge.
+// The page must not grow when a bubble pops up at its edge.
 .page {
-  overflow-x: clip;
+  overflow: clip;
 }
 
 .spot {
   position: absolute;
+}
+
+// What the reader asked for, once more for screen readers (stage.tsx).
+.aloud {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 // ---- the marker (stroke.ts) ----
@@ -71,7 +84,7 @@ $voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold", system-ui,
   }
 }
 
-// The same as in ../../style.scss, where the other end of it is.
+// The same as in ../../style.scss, on the words where it begins.
 .stroke stop {
   stop-color: #ffe14d;
 }
@@ -84,7 +97,7 @@ $voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold", system-ui,
   stop-color: #f2b21c;
 }
 
-// ---- the marks of a comment that was just posted (crowd.tsx) ----
+// ---- the marker on the words (crowd.tsx) ----
 
 @import "./says.scss";
 
@@ -104,6 +117,7 @@ $voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold", system-ui,
   border-color: #e3a008;
 }
 
+// A sentence in the color of the creature that is speaking about it.
 @each $name, $color in $says {
   .says-#{$name} .quoted {
     border-bottom: 2.5px solid $color;
@@ -123,8 +137,10 @@ $voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold", system-ui,
 
 // Under a header or a sidebar of the page.
 .creature,
+.others,
 .bubble,
-.stroke {
+.stroke,
+.marks {
   transition: opacity 0.12s;
 }
 

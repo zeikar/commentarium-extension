@@ -32,15 +32,13 @@ describe("on any page", () => {
 
   it("most sentences get their creatures, in every pose", () => {
     const placed = crews.filter((crew) => crew !== null);
-    expect(placed.length).toBeGreaterThan(PAGES.length * 0.75);
+    expect(placed.length).toBeGreaterThan(PAGES.length * 0.9);
     expect(new Set(placed.map(({ pose }) => pose))).toEqual(
       new Set(["stand", "hang", "lean"])
     );
-    // Many do not all fit, and then one of them stands for all.
-    placed.forEach(({ slots }) => {
-      if (slots.length > 1) expect(slots.length).toBeLessThanOrEqual(7);
-      else expect(slots[0].scale).toBeGreaterThan(0.8);
-    });
+    // Hardly anybody has to be small for that.
+    const small = placed.filter(({ slots }) => slots[0].scale < 0.8);
+    expect(small.length).toBeLessThan(PAGES.length * 0.05);
   });
 
   it("two crowds keep out of each other's way", () => {
@@ -111,14 +109,73 @@ function shareUnder(bubble: Box, word: Box): number {
   return hits / 320;
 }
 
+const line = { left: 300, top: 300, right: 600, bottom: 318 };
+const scene: Scene = {
+  sentence: {
+    lines: [line],
+    side: "right",
+    ends: {
+      left: { at: 0, x: 300, endsBlock: false },
+      right: { at: 0, x: 600, endsBlock: true },
+    },
+  },
+  near: { words: [line], controls: [], pictures: [], frames: [], rules: [] },
+  columns: [],
+  taken: [],
+  bounds: { left: 0, top: 0, right: 900, bottom: 900 },
+};
+const allOf = (crew: Crew) => around(partsOf(crew));
+
+describe("the side of a sentence", () => {
+  const SEVEN = ["egg", "loaf", "tall", "horn", "egg", "loaf", "tall"] as const;
+  const wall = { left: 601, top: 0, right: 900, bottom: 900 };
+  const blocked = { ...scene.near, controls: [wall] };
+
+  it("is the one it is read on", () => {
+    expect(allOf(placeCrew(["egg"], scene)!).left).toBeGreaterThan(600);
+    const { ends } = scene.sentence;
+    const mirrored = placeCrew(["egg"], {
+      ...scene,
+      sentence: { ...scene.sentence, side: "left", ends },
+    })!;
+    expect(allOf(mirrored).right).toBeLessThan(300);
+    expect(mirrored.stroke).toMatchObject({
+      from: { x: 300 },
+      isMirrored: true,
+    });
+  });
+
+  it("is the other one if there is no room", () => {
+    const crew = placeCrew(["egg"], { ...scene, near: blocked })!;
+    expect(allOf(crew).right).toBeLessThan(300);
+  });
+
+  it("is the other one for someone whom a sidebar would pass by", () => {
+    const columns = [{ ...wall, left: 610 }];
+    const crew = placeCrew(["egg"], { ...scene, columns })!;
+    expect(allOf(crew).right).toBeLessThan(300);
+    // If nowhere is better, rather that than none.
+    const bounds = { ...scene.bounds, left: 299 };
+    const beside = placeCrew(["egg"], { ...scene, columns, bounds })!;
+    expect(allOf(beside).left).toBeGreaterThan(600);
+  });
+
+  it("is where all of a crowd fit, or else as many as do", () => {
+    expect(placeCrew([...SEVEN], scene)!.slots).toHaveLength(7);
+    const walled = { ...scene, near: blocked };
+    expect(allOf(placeCrew([...SEVEN], walled)!).right).toBeLessThan(300);
+
+    const near = {
+      ...blocked,
+      controls: [wall, { left: 0, top: 0, right: 200, bottom: 900 }],
+    };
+    const { slots } = placeCrew([...SEVEN], { ...scene, near })!;
+    expect(slots.length).toBeGreaterThan(1);
+    expect(slots.length).toBeLessThan(7);
+  });
+});
+
 describe("a crew that has a place", () => {
-  const line = { left: 100, top: 300, right: 400, bottom: 318 };
-  const scene: Scene = {
-    sentence: { lines: [line], lineEnd: 400, endsBlock: true },
-    near: { words: [line], controls: [], pictures: [], frames: [], rules: [] },
-    taken: [],
-    bounds: { left: 0, top: 0, right: 900, bottom: 900 },
-  };
   const crew = placeCrew(["egg", "loaf", "tall"], scene)!;
 
   it("keeps it until something else is there", () => {
@@ -127,6 +184,27 @@ describe("a crew that has a place", () => {
     const button = { ...feet, top: feet.bottom - 4 };
     const near = { ...scene.near, controls: [button] };
     expect(isStillFree(crew, { ...scene, near })).toBe(false);
+  });
+
+  it.each(["pictures", "frames"] as const)("nor stays on %s", (kind) => {
+    const box = { ...allOf(crew), isLink: true };
+    const near = {
+      ...scene.near,
+      [kind]: [grow(box, 20)].map((b) => ({ ...b, isLink: true })),
+    };
+    expect(isStillFree(crew, { ...scene, near })).toBe(false);
+  });
+
+  it("goes along when the words are laid out anew", () => {
+    const moved = { ...line, right: 500 };
+    const { ends } = scene.sentence;
+    const sentence: Scene["sentence"] = {
+      ...scene.sentence,
+      lines: [moved],
+      ends: { ...ends, right: { ...ends.right, x: 500 } },
+    };
+    const near = { ...scene.near, words: [moved] };
+    expect(isStillFree(crew, { ...scene, near, sentence })).toBe(false);
   });
 
   it("moves with everything that belongs to it", () => {

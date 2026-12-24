@@ -311,6 +311,15 @@ describe("the user's clicks", () => {
     }
   );
 
+  it("hide nothing when the page may have hidden the button from them", async () => {
+    vi.spyOn(IntersectionObserver.prototype, "observe").mockReturnValue();
+    const { onOpenPanel } = await openPage();
+    await press("Hide everywhere");
+    expect(await storedSettings()).not.toHaveProperty("offEverywhere");
+    expect(creatures()).toHaveLength(3);
+    expect(onOpenPanel).toHaveBeenCalledOnce(); // the same is in its menu
+  });
+
   it("in the panel's menu undo it as well", async () => {
     await openPage();
     await press("Hide everywhere");

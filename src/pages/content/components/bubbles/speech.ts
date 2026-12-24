@@ -386,7 +386,7 @@ export function lookAround(spot: Spot): Surroundings {
 }
 
 /** From one side to the other: the marker can run on to the end of the line. */
-function regionOf({ crowd, ledge, frame: { bounds } }: Spot): Box {
+export function regionOf({ crowd, ledge, frame: { bounds } }: Spot): Box {
   const lines = crowd.range ? linesOf(crowd.range) : [ledgeLine(ledge!)];
   const { top, bottom } = grow(around(lines), REACH);
   return { left: bounds.left, top, right: bounds.right, bottom };

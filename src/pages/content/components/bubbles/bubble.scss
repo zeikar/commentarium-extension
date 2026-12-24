@@ -80,6 +80,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  // Letters with a hundred accents on them would reach far into the page.
+  overflow: clip;
+  overflow-clip-margin: 4px;
 }
 
 .block .slot {

@@ -226,7 +226,7 @@ export default function App() {
       const sized = clampRect(
         { x: start.x, y: start.y, w: start.w - dx, h: start.h + dy },
         vw,
-        vh,
+        vh
       );
       const w = sized.w;
       // Anchor the TOP edge: cap height to space below start.y so applyRect's
@@ -272,6 +272,7 @@ export default function App() {
         on={on}
         quiet={bubbleSettings.quiet}
         introduced={bubbleSettings.introduced}
+        isPanelOpen={shown}
         onOpenPanel={openPanel}
         focusRef={focusRef}
         postedRef={postedRef}

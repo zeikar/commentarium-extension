@@ -51,7 +51,24 @@ export function fakeLayout() {
     const box = boxOf(startContainer, startOffset, endOffset);
     return [box] as unknown as DOMRectList;
   });
+  // What comes later on the page is on top.
+  const elementsAt = (root: ParentNode, x: number, y: number) =>
+    [...root.querySelectorAll("[at], p")]
+      .filter((element) => {
+        const { left, top, right, bottom } = boxOf(element, 0, 60);
+        const isThere = x >= left && x <= right && y >= top && y <= bottom;
+        return isThere && getComputedStyle(element).visibility === "visible";
+      })
+      .reverse();
+  vi.spyOn(document, "elementsFromPoint").mockImplementation((x, y) =>
+    elementsAt(document, x, y)
+  );
+  ShadowRoot.prototype.elementsFromPoint = function (x, y) {
+    return elementsAt(this, x, y);
+  };
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(WIDTH);
+  vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(WIDTH);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(768);
   vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(5000);
   window.scrollY = 0;
 }
@@ -103,6 +120,7 @@ function Page({ pageUrl = PAGE, ...props }: PageProps) {
       on={isOnFor(settings, location.hostname)}
       quiet={settings.quiet}
       introduced={settings.introduced}
+      isPanelOpen={false}
       onOpenPanel={() => {}}
       focusRef={{ current: null }}
       postedRef={postedRef}
@@ -198,6 +216,10 @@ export const creatures = () => [
 ];
 export const crowdOn = (quote: string) =>
   crowds().find((crowd) => crowd.ariaLabel?.includes(quote))!;
+
+/** Those of them that are not hidden under something of the page. */
+export const visible = (list: Element[]) =>
+  list.filter((element) => !element.matches(".covered"));
 
 /** Everything that is being said about the page. */
 export const said = () =>

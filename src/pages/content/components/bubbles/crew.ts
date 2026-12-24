@@ -1,4 +1,4 @@
-import { around, shift } from "./boxes";
+import { around, mirror, shift } from "./boxes";
 import type { Box, Point } from "./bubbleShape";
 import {
   downToEyes,
@@ -7,7 +7,7 @@ import {
   SHAPES,
   type ShapeName,
 } from "./creatureShapes";
-import type { Stroke } from "./stroke";
+import { mirrorStroke, moveStroke, type Stroke } from "./stroke";
 
 export const MOST_DRAWN = 7; // of one crowd
 export const FRONT = 3; // the others stand behind them
@@ -27,20 +27,34 @@ export interface Crew {
   slots: Slot[]; // the first comment's first, those in front before the others
   seen: Box[]; // what shows of each, as much as the ones in front leave
   stroke: Stroke | null; // of the marker, from the words to the feet
-  underlines: boolean; // the words after the sentence, up to the end of its line
+  // The words between the sentence and the stroke, which are underlined.
+  trail: Box[];
 }
 
 export function moveCrew(crew: Crew, x: number, y: number): Crew {
-  const { slots, seen, stroke } = crew;
+  const { slots, seen, stroke, trail } = crew;
   return {
     ...crew,
     slots: slots.map((slot) => ({ ...slot, box: shift(slot.box, x, y) })),
     seen: seen.map((box) => shift(box, x, y)),
-    stroke: stroke && {
-      ...stroke,
-      box: shift(stroke.box, x, y),
-      solid: shift(stroke.solid, x, y),
-    },
+    stroke: stroke && moveStroke(stroke, x, y),
+    trail: trail.map((box) => shift(box, x, y)),
+  };
+}
+
+/** On the other side of x = 0. Only the places: nobody's face is mirrored. */
+export function mirrorCrew(crew: Crew): Crew {
+  const { slots, seen, stroke, trail } = crew;
+  return {
+    ...crew,
+    slots: slots.map((slot) => ({
+      ...slot,
+      box: mirror(slot.box),
+      fromLeft: slot.pose === "lean",
+    })),
+    seen: seen.map(mirror),
+    stroke: stroke && mirrorStroke(stroke),
+    trail: trail.map(mirror),
   };
 }
 
@@ -48,7 +62,8 @@ export function moveCrew(crew: Crew, x: number, y: number): Crew {
  * Another creature in this one's place, no larger, for a crowd in which not
  * all have a place of their own.
  */
-export function recast({ pose, box }: Slot, shape: ShapeName): Slot {
+export function recast(slot: Slot, shape: ShapeName): Slot {
+  const { pose, box, fromLeft } = slot;
   const { left, top, right, bottom } = box;
   const size = poseSize(shape, pose);
   const scale = Math.min(
@@ -56,10 +71,11 @@ export function recast({ pose, box }: Slot, shape: ShapeName): Slot {
     (bottom - top) / size.height
   );
   const [width, height] = [size.width * scale, size.height * scale];
-  const x = pose === "lean" ? right - width : (left + right - width) / 2;
+  const middle = (left + right - width) / 2;
+  const x = pose !== "lean" ? middle : fromLeft ? left : right - width;
   return {
+    ...slot,
     shape,
-    pose,
     scale,
     box: { left: x, top: bottom - height, right: x + width, bottom },
   };
@@ -112,9 +128,14 @@ export interface Row {
 
 /**
  * Those in front shoulder to shoulder, and two ways for the others to get
- * behind them: a pile, or a queue where there is no height to spare.
+ * behind them: a pile, or a queue where there is no height to spare. Mirrored,
+ * they are the places of a row that goes to the left (mirrorCrew).
  */
-export function lineUps(shapes: ShapeName[], scale: number): Row[] {
+export function lineUps(
+  shapes: ShapeName[],
+  scale: number,
+  isMirrored = false
+): Row[] {
   let x = 0;
   const front = shapes.slice(0, FRONT).map((shape): Slot => {
     const { width, height } = scaled(shape, "stand", scale);
@@ -127,7 +148,10 @@ export function lineUps(shapes: ShapeName[], scale: number): Row[] {
     const seen = front.map(({ box }) => box);
     return [{ slots: front, seen, width: around(seen).right, cost: 0 }];
   }
-  return [pile(front, behind, scale), queue(front, behind, scale)];
+  return [
+    pile(front, behind, scale),
+    queue(front, behind, scale, isMirrored ? -1 : 1),
+  ];
 }
 
 function pile(front: Slot[], behind: ShapeName[], scale: number): Row {
@@ -161,7 +185,12 @@ function pile(front: Slot[], behind: ShapeName[], scale: number): Row {
   return { slots, seen, width: around(seen).right, cost: -20 };
 }
 
-function queue(front: Slot[], behind: ShapeName[], scale: number): Row {
+function queue(
+  front: Slot[],
+  behind: ShapeName[],
+  scale: number,
+  facing: 1 | -1
+): Row {
   const slots = [...front];
   const seen = front.map(({ box }) => box);
   let end = front[front.length - 1].box.right;
@@ -173,7 +202,7 @@ function queue(front: Slot[], behind: ShapeName[], scale: number): Row {
     const covered =
       5 - y > before * 0.9
         ? SHAPES[shape].width * 0.5
-        : SHAPES[shape].width / 2 + x - 11.5;
+        : SHAPES[shape].width / 2 + x * facing - 11.5;
     const left = end - Math.max(0, covered) * scale;
     const box = { left, top: -height, right: left + width, bottom: 0 };
     slots.push({ shape, pose: "stand", scale, box });

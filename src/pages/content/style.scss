@@ -149,45 +149,27 @@
   border-color: rgba(0, 0, 0, 0.55);
 }
 
-// Quoted sentences on the page itself.
-::highlight(commentarium-quote) {
-  background-color: #ffe14d;
-}
-
-::highlight(commentarium-quote-dark) {
-  background-color: #7d5800;
-  color: #fff6da;
-}
-
-a::highlight(commentarium-quote-dark) {
-  color: #cfdcff;
-}
-
-// The words after one, where the marker runs on under them into the margin.
-::highlight(commentarium-trail) {
-  text-decoration: underline 3px #ffe14d;
-  text-underline-offset: 3px;
-  text-decoration-skip-ink: none;
-}
-
-::highlight(commentarium-trail-dark) {
-  text-decoration: underline 3px #e3a008;
-  text-underline-offset: 3px;
-  text-decoration-skip-ink: none;
-}
-
-// A sentence in the color of the creature that is speaking about it.
-@import "./components/bubbles/says.scss";
-@each $name, $color in $says {
-  ::highlight(commentarium-says-#{$name}) {
-    text-decoration: underline 2.5px $color;
-    text-underline-offset: 3px;
-    text-decoration-skip-ink: none;
+// Quoted sentences on the page itself. Only colors: with a single underline
+// Chrome goes through all of the page again for every frame that it draws. The
+// lines are in components/bubbles/bubbles.scss. On paper nobody can ask what
+// the marks are about.
+@media screen {
+  ::highlight(commentarium-quote) {
+    background-color: #ffe14d;
   }
-}
 
-// The sentence the reader just asked for.
-::highlight(commentarium-quote-focus) {
-  background-color: #ffb600;
-  color: #101828;
+  ::highlight(commentarium-quote-dark) {
+    background-color: #7d5800;
+    color: #fff6da;
+  }
+
+  a::highlight(commentarium-quote-dark) {
+    color: #cfdcff;
+  }
+
+  // The sentence the reader just asked for.
+  ::highlight(commentarium-quote-focus) {
+    background-color: #ffb600;
+    color: #101828;
+  }
 }

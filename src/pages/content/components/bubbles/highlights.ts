@@ -1,13 +1,8 @@
-import type { ColorName } from "./creatureShapes";
-
 // Styled in the page-level style.scss.
 export type HighlightName =
   | "commentarium-quote"
   | "commentarium-quote-dark"
-  | "commentarium-quote-focus"
-  | "commentarium-trail"
-  | "commentarium-trail-dark"
-  | `commentarium-says-${ColorName}`;
+  | "commentarium-quote-focus";
 
 /**
  * Marks exactly these ranges and nothing else under that name, without

@@ -9,6 +9,7 @@ import type { BubblePlace } from "./bubblePlacement";
 import type { BubbleSize } from "./bubbleSize";
 import { Drawing } from "./creature";
 import { creatureFor, FACE_SCALE } from "./creatureShapes";
+import { INERT } from "./inert";
 
 export interface BubbleProps {
   content: BubbleContent;
@@ -16,6 +17,7 @@ export interface BubbleProps {
   steps?: Steps; // to the other comments on the same sentence
   isCovered?: boolean; // by something it must not be seen on
   isSettled?: boolean; // it popped up before
+  isInert?: boolean; // the words, not the controls
   onShow: () => void; // the reader asked to see what "…" or "more" stands for
   onClose: () => void;
   onOpenPanel: () => void;
@@ -34,6 +36,7 @@ export default function Bubble({
   steps,
   isCovered,
   isSettled,
+  isInert,
   onShow,
   onClose,
   onOpenPanel,
@@ -62,7 +65,7 @@ export default function Bubble({
       }}
     >
       <Outline size={size} tail={tail} />
-      <div className="slot">
+      <div className="slot" {...(isInert && INERT)}>
         {hush ? (
           <button
             className="text"
@@ -120,7 +123,7 @@ function StepButtons({ at, count, onStep }: Steps) {
           <path d="M6.5 1.5L3 5l3.5 3.5" />
         </svg>
       </button>
-      <span>
+      <span {...INERT}>
         {at}/{count}
       </span>
       <button aria-label="Next comment" onClick={() => onStep(1)}>
@@ -166,7 +169,7 @@ function Words({ text, label, size, onShow }: WordsProps) {
 }
 
 interface ListProps {
-  comments: { id: string; text: string }[];
+  comments: Extract<BubbleContent, { list: unknown }>["list"];
   size: BubbleSize;
 }
 
@@ -182,8 +185,8 @@ function List({ comments, size: { innerWidth, further = 0 } }: ListProps) {
         aria-label={`${comments.length} comments`}
         style={{ width: innerWidth }}
       >
-        {comments.map(({ id, text }) => (
-          <li key={id}>
+        {comments.map(({ id, text, isPosted }) => (
+          <li key={id} {...(isPosted && INERT)}>
             <span className="face">
               <Drawing {...creatureFor(id)} scale={FACE_SCALE} />
             </span>

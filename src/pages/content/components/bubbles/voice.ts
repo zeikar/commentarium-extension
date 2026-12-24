@@ -19,17 +19,17 @@ async function loadVoice(): Promise<void> {
   document.fonts.add(await face.load());
 }
 
-let voice: Promise<void> | undefined;
+// At once, for the page can tell. With the first comment it would know that its
+// visitor wrote it (layer.tsx). They speak in another font if it can't be loaded.
+const voice = loadVoice().catch((e) => {
+  if (__DEV__) console.log("[bubbles] no font", e);
+});
 
 /** Whether the words can be laid out now. */
 export function useVoice(): boolean {
   const [isLoaded, setIsLoaded] = useState(false);
   useEffect(() => {
     let isMounted = true;
-    // They speak in another font if it can't be loaded.
-    voice ??= loadVoice().catch((e) => {
-      if (__DEV__) console.log("[bubbles] no font", e);
-    });
     void voice.then(() => {
       if (isMounted) setIsLoaded(true);
     });

@@ -1,11 +1,16 @@
-import { shared, shift, touch } from "./boxes";
+import { around, shared, shift, touch } from "./boxes";
 import type { Box } from "./bubbleShape";
 import { opacityOf, staysPut, survey } from "./survey";
 
 interface Bar {
   element: Element;
+  isFixed: boolean; // and not sticky
   at: DOMRect;
   ink?: Box[]; // what can be covered of it, relative to its corner
+}
+
+interface Ink extends Box {
+  kind: "sidebar" | "header" | "ours"; // also a "header": a button, a dialog
 }
 
 /**
@@ -20,13 +25,13 @@ export class Bars {
 
   /** Looks for them again. Reads a style per element of the page. */
   find(): void {
-    const elements: Element[] = [];
-    for (const element of document.body.getElementsByTagName("*")) {
-      if (!staysPut(getComputedStyle(element))) continue;
-      if (elements[elements.length - 1]?.contains(element)) continue;
-      elements.push(element);
+    this.bars = [];
+    for (const element of elementsIn(document.body)) {
+      const style = getComputedStyle(element);
+      if (!staysPut(style)) continue;
+      const isFixed = style.position === "fixed";
+      this.bars.push({ element, isFixed, at: new DOMRect() });
     }
-    this.bars = elements.map((element) => ({ element, at: new DOMRect() }));
     this.read();
   }
 
@@ -46,48 +51,116 @@ export class Bars {
    * What they show in this part of the window. Not of one that the asker's own
    * sentence is in.
    */
-  inkIn(part: Box, asker: Element | null): Box[] {
+  inkIn(part: Box, asker: Element | null): Ink[] {
     const ink = this.bars.flatMap((bar) => {
       if (!touch(bar.at, part) || bar.element.contains(asker)) return [];
-      bar.ink ??= inkOf(bar);
-      return bar.ink.map((box) => shift(box, bar.at.left, bar.at.top));
+      const { left, top } = bar.at;
+      const kind: Ink["kind"] = isColumn(bar) ? "sidebar" : "header";
+      return inkOf(bar).map((box) => ({ ...shift(box, left, top), kind }));
     });
-    return [...ink, ...this.own].filter((box) => touch(box, part));
+    const own = this.own.map((box) => ({ ...box, kind: "ours" as const }));
+    return [...ink, ...own].filter((box) => touch(box, part));
+  }
+
+  /** All the way that sidebars take through this part while the page scrolls. */
+  columnsIn(part: Box, asker: Element | null): Box[] {
+    return this.bars.flatMap((bar) => {
+      const { element, at } = bar;
+      if (!isColumn(bar) || element.contains(asker)) return [];
+      if (!touch(at, theWindow()) || inkOf(bar).length === 0) return [];
+      const { left, right } = shift(around(inkOf(bar)), at.left, 0);
+      // One that is sticky does not leave the element around it.
+      const { top, bottom } =
+        bar.isFixed || !element.parentElement
+          ? part
+          : element.parentElement.getBoundingClientRect();
+      const way = { left, top, right, bottom };
+      return touch(way, part) ? [way] : [];
+    });
   }
 
   /** What there is to read or to use of them in this part right now. */
   wordsIn(part: Box): Box[] {
     return this.bars.flatMap(({ element, at }) => {
-      if (!touch(at, part) || !isInFront(element, inWindow(at))) return [];
+      if (!touch(at, part) || !isInFront(element, at)) return [];
       const { words, controls } = survey(element, part, true);
       return [...words, ...controls];
     });
   }
+
+  /** Whether a part of the page that is on top there belongs to one of them. */
+  isAt(x: number, y: number): boolean {
+    const point = { left: x, top: y, right: x, bottom: y };
+    return this.bars.some(
+      ({ element, at }) => touch(at, point) && holds(element, pageAt(x, y))
+    );
+  }
 }
 
-function inWindow(box: Box): Box {
-  return shared(box, new DOMRect(0, 0, innerWidth, innerHeight));
+/** A sidebar, and not a header, a dialog or a button. */
+function isColumn({ at: { width, height } }: Bar): boolean {
+  return height > width && width < window.innerWidth / 2;
 }
 
-function inkOf({ element, at }: Bar): Box[] {
-  const seen = inWindow(at);
-  if (!isInFront(element, seen)) return [];
-  const { words, controls, pictures, frames } = survey(element, seen);
+function* elementsIn(root: Element | ShadowRoot): Generator<Element> {
+  for (const element of root.querySelectorAll("*")) {
+    yield element;
+    if (element.shadowRoot) yield* elementsIn(element.shadowRoot);
+  }
+}
+
+function theWindow(): Box {
+  return new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+}
+
+function inkOf(bar: Bar): Box[] {
+  return (bar.ink ??= lookAt(bar));
+}
+
+function lookAt({ element, at }: Bar): Box[] {
+  if (!isInFront(element, at)) return [];
+  const { words, controls, pictures, frames } = survey(element, at);
   const ink = [...words, ...controls, ...pictures, ...frames];
   if (opacityOf(getComputedStyle(element).backgroundColor) > 0.1) ink.push(at);
   return ink.map((box) => shift(box, -at.left, -at.top));
 }
 
 /** False for a backdrop, which is as large as the window, behind the text. */
-function isInFront(element: Element, { left, top, right, bottom }: Box) {
+function isInFront(element: Element, at: Box): boolean {
+  const { left, top, right, bottom } = shared(at, theWindow());
   const shares = [0.1, 0.5, 0.9];
   return shares.some((x) =>
-    shares.some((y) => {
-      const [first] = document
-        .elementsFromPoint(left + (right - left) * x, top + (bottom - top) * y)
-        // On top of everything are our own creatures.
-        .filter((hit) => document.body.contains(hit));
-      return element.contains(first);
-    })
+    shares.some((y) =>
+      holds(
+        element,
+        pageAt(left + (right - left) * x, top + (bottom - top) * y)
+      )
+    )
   );
+}
+
+/**
+ * What of the page is on top there, also in a web component. Our own is on top
+ * of everything, but not in <body>.
+ */
+export function pageAt(x: number, y: number): Element | undefined {
+  let hit = document
+    .elementsFromPoint(x, y)
+    .find((element) => document.body.contains(element));
+  for (let root = hit?.shadowRoot; root; root = hit?.shadowRoot) {
+    const inside = root
+      .elementsFromPoint(x, y)
+      .find((element) => element.getRootNode() === root);
+    if (!inside) break;
+    hit = inside;
+  }
+  return hit;
+}
+
+/** Like contains(), but also for what is in a web component in there. */
+export function holds(outer: Element, inner: Node | null | undefined): boolean {
+  while (inner && !outer.contains(inner)) {
+    inner = (inner.getRootNode() as ShadowRoot).host;
+  }
+  return !!inner;
 }

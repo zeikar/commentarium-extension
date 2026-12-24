@@ -71,7 +71,7 @@ export function alone(slot: Slot): Crew {
     slots: [slot],
     seen: partsOf(slot),
     stroke: null,
-    underlines: false,
+    trail: [],
   };
 }
 

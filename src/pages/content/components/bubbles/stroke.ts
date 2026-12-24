@@ -1,4 +1,5 @@
-import type { Box } from "./bubbleShape";
+import { mirror, shift } from "./boxes";
+import type { Box, Point } from "./bubbleShape";
 
 /** The marker stroke from the marked words to the creature on it. */
 export interface Stroke {
@@ -6,12 +7,14 @@ export interface Stroke {
   box: Box;
   solid: Box; // the part that would cover something
   bend: number; // how far from its left end it has become what it stands on
+  from: Point; // the end of the words, at the bottom of their line
+  isMirrored?: boolean; // the path is, for one that goes to the left
 }
 
 interface Start {
   x: number;
   line: Box;
-  underlines: boolean;
+  trail: Box[];
 }
 
 /**
@@ -19,7 +22,7 @@ interface Start {
  * holds on to it. Null when they are too close for that.
  */
 export function drawStroke(
-  { x, line, underlines }: Start,
+  { x, line, trail }: Start,
   pose: "stand" | "hang" | "lean",
   ground: number,
   end: number
@@ -30,7 +33,7 @@ export function drawStroke(
 
   // It begins as high as the mark, or as thin as the line under the words that
   // follow it.
-  const [from, to] = underlines
+  const [from, to] = trail.length
     ? [line.bottom - 1, line.bottom + 2.4]
     : [line.top, line.bottom];
   const [high, low] = {
@@ -61,5 +64,27 @@ export function drawStroke(
     box: { left, top, right: end + 1, bottom },
     solid: { left: left + 5, top: high + 1, right: end, bottom: low - 1 },
     bend,
+    from: { x, y: line.bottom },
+  };
+}
+
+export function moveStroke(stroke: Stroke, x: number, y: number): Stroke {
+  const { box, solid, from } = stroke;
+  return {
+    ...stroke,
+    box: shift(box, x, y),
+    solid: shift(solid, x, y),
+    from: { x: from.x + x, y: from.y + y },
+  };
+}
+
+export function mirrorStroke(stroke: Stroke): Stroke {
+  const { box, solid, from, isMirrored } = stroke;
+  return {
+    ...stroke,
+    box: mirror(box),
+    solid: mirror(solid),
+    from: { x: -from.x, y: from.y },
+    isMirrored: !isMirrored,
   };
 }

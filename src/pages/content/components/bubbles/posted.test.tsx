@@ -1,5 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent } from "@testing-library/react";
 import {
+  button,
   click,
   creatures,
   crowdOn,
@@ -9,13 +11,21 @@ import {
   post,
   removePage,
   said,
+  wait,
 } from "./fakePage";
 import { shadowRoot } from "./shadowHost";
+import { isTrustedEvent } from "./trusted";
+
+// The real guard unless a test replaces it.
+vi.mock("./trusted", { spy: true });
 
 /** What the page shows of a comment that its reader has just posted. */
 
 beforeEach(fakeLayout);
-afterEach(removePage);
+afterEach(() => {
+  removePage();
+  vi.mocked(isTrustedEvent).mockReset();
+});
 
 /** All that the page's scripts can read of the marks. */
 const visibleMarks = () =>
@@ -35,6 +45,8 @@ describe("a posted comment", () => {
     expect(said()).toEqual(["Same here."]);
     expect(crowd.querySelectorAll(".quoted")).toHaveLength(1);
     expect(visibleMarks()).toEqual(before);
+    // Nor with a click, or by looking for the words.
+    expect(crowd).toHaveAttribute("inert");
   });
 
   it("is the first one on a page without comments", async () => {
@@ -57,10 +69,54 @@ describe("a posted comment", () => {
     const [first, mine] = crowdOn("Two.").querySelectorAll(".creature");
     await click(first);
     expect(said()).toEqual(["Same."]);
-    expect(visibleMarks()).not.toEqual(before);
-    await click(mine);
+    expect(first).not.toHaveAttribute("inert");
+    expect(shadowRoot.querySelector("[aria-live]")).toHaveTextContent("Same.");
+    await click(button("Next comment"));
     expect(said()).toEqual(["Me too."]);
+    expect(mine).toHaveAttribute("inert");
+    expect(shadowRoot.querySelector(".bubble .slot")).toHaveAttribute("inert");
+    expect(shadowRoot.querySelector("[aria-live]")).toBeEmptyDOMElement();
     expect(visibleMarks()).toEqual(before);
+  });
+
+  it("answers the user's clicks, which the page gets as if it weren't there", async () => {
+    await openPage({ comments: {}, html: "<p>It rains today.</p>" });
+    await post("Same here.", "It rains");
+    const crowd = crowdOn("It rains");
+    const { style } = crowd.querySelector<HTMLElement>(".creature")!;
+    const at = (side: "left" | "top") =>
+      parseFloat(crowd.style[side]) + parseFloat(style[side]) + 5;
+    const press = async () => {
+      fireEvent.click(document.body, {
+        clientX: at("left"),
+        clientY: at("top"),
+      });
+      await wait(1000);
+    };
+    await press(); // a script
+    expect(said()).toEqual(["Same here."]);
+    vi.mocked(isTrustedEvent).mockReturnValue(true);
+    await press();
+    expect(said()).toEqual([]);
+    await press();
+    expect(said()).toEqual(["Same here."]);
+    fireEvent.click(document.body, { clientX: 900, clientY: 700 });
+    await wait(1000);
+    expect(said()).toEqual(["Same here."]);
+  });
+
+  it("is there although someone else has the only place", async () => {
+    // Room for one, next to the end of a line that both sentences are in.
+    const html =
+      "<p>It rains today. Not here.</p>" +
+      ["0 0 1024 50", "0 0 38 5000", "310 0 1024 5000", "0 125 1024 5000"]
+        .map((at) => `<button at="${at}"></button>`)
+        .join("");
+    await openPage({ comments: { "It rains today.": ["Yes."] }, html });
+    expect(creatures()).toHaveLength(1);
+    await post("Mine.", "Not here.");
+    expect(crowdOn("Not here.").querySelectorAll(".creature")).toHaveLength(1);
+    expect(crowdOn("It rains today.")).toBeUndefined();
   });
 
   it("has its eyes open but says nothing in quiet", async () => {
@@ -90,14 +146,20 @@ describe("a posted comment", () => {
     expect(said()).toEqual([]);
   });
 
-  it("is not counted by the keeper, who only knows of the others", async () => {
+  it("brings no keeper, who only knows of the others", async () => {
     const keeper = () =>
       [...shadowRoot.querySelectorAll("button")].find((b) =>
         b.ariaLabel?.startsWith("Commentarium:")
       );
     await openPage({ comments: {}, html: "<p>It rains today.</p>" });
-    expect(keeper()).toBeUndefined();
     await post("Same here.", "It rains");
-    expect(keeper()?.ariaLabel).toBe("Commentarium: your comment on this page");
+    expect(crowds()).toHaveLength(1);
+    expect(keeper()).toBeUndefined();
+
+    removePage();
+    fakeLayout();
+    await openPage({ comments: { "One.": ["First!"] } });
+    await post("Me too.", "One.");
+    expect(keeper()?.ariaLabel).toBe("Commentarium: 1 comment on this page");
   });
 });

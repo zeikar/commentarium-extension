@@ -1,8 +1,8 @@
-import { grow, isInside, shift, touch, Walls } from "./boxes";
+import { grow, isInside, mirror, touch, Walls } from "./boxes";
 import type { Box } from "./bubbleShape";
-import { type Pose, SHAPES, type ShapeName } from "./creatureShapes";
-import { type Crew, lineUps, type Row, scaled } from "./crew";
-import { drawStroke } from "./stroke";
+import type { Pose, ShapeName } from "./creatureShapes";
+import { type Crew, mirrorCrew } from "./crew";
+import { type Ground, Search, type Start } from "./crewSearch";
 
 /**
  * Where the creatures of a sentence stand, hang or lean. Pure: survey.ts says
@@ -22,70 +22,162 @@ export interface Picture extends Box {
   isLink: boolean;
 }
 
+export type Side = "left" | "right";
+
 export interface Sentence {
   lines: Box[];
-  lineEnd: number; // where the words in its last line end
-  endsBlock: boolean; // nothing follows it in its paragraph
+  after?: Box[]; // the lines up to the end of its block, unless it is too long
+  side: Side; // on which it is read on, and the creatures go there first
+  ends: Record<Side, End>;
+}
+
+/** The line in which other words stand beside a sentence, on one side of it. */
+interface End {
+  at: number; // which line of the sentence
+  x: number; // where those words end
+  endsBlock: boolean; // and nothing follows below
 }
 
 export interface Scene {
   sentence: Sentence;
   near: Surroundings;
+  columns: Box[]; // that a sidebar passes through while the page scrolls
   taken: Box[]; // by other crowds
   bounds: Box;
   before?: Pose; // of the crowd placed before this one
 }
 
-const SMALLEST = 36; // px high. Any smaller and it has no face
+const HIDDEN_ENDS = 3; // px of other words that nobody would see underlined
+const FEW_LINES = 3; // of other words that may be underlined without need
+const FOOTNOTES = 160; // px of them, which may be in a line of their own
 
-/** Null when there is no place where they would not cover anything. */
+/**
+ * Null when there is no place where they would not cover anything. As many of
+ * them as fit, for a few say more than one does, and one that is a little small
+ * says more than none.
+ */
 export function placeCrew(shapes: ShapeName[], scene: Scene): Crew | null {
-  // A picture without a link is no word, but they look better beside it.
+  const { side, after = [] } = scene.sentence;
+  const sides = [side, side === "right" ? "left" : "right"] as const;
+  // Where nobody has to go whenever a sidebar comes by.
+  const clear = sides.map((side) => new Place(side, scene, scene.columns));
+  const all = sides.map((side) => new Place(side, scene, []));
   return (
-    placeAmong(wallsIn(scene), shapes, scene) ??
-    placeAmong(
-      wallsIn(scene, ({ isLink }) => isLink),
-      shapes,
-      scene
-    )
+    findFirst(clear, shapes) ??
+    // Of a whole crowd some are always there.
+    (shapes.length > 1 ? all[0].find(shapes) : null) ??
+    findAny(clear, shapes) ??
+    (after.length <= FEW_LINES
+      ? findAny([new Place(side, scene, scene.columns, true)], shapes)
+      : null) ??
+    findAny(all, shapes) ??
+    findAny([new Place(side, scene, [], true)], shapes)
   );
 }
 
+function findAny(places: Place[], shapes: ShapeName[]): Crew | null {
+  for (let count = shapes.length; count > 0; count--) {
+    const crew = findFirst(places, shapes, { count });
+    if (crew) return crew;
+  }
+  return findFirst(places, shapes, { count: 1, isSmall: true });
+}
+
+function findFirst(places: Place[], shapes: ShapeName[], how?: How) {
+  for (const place of places) {
+    const crew = place.find(shapes, how);
+    if (crew) return crew;
+  }
+  return null;
+}
+
+interface How {
+  count?: number; // of them. The others take turns
+  isSmall?: boolean;
+}
+
+/** One side of a sentence. The left one is looked at in a mirror. */
+class Place {
+  private readonly scene: Scene;
+  private readonly isMirrored: boolean;
+  private grounds?: Ground[];
+
+  constructor(
+    side: Side,
+    scene: Scene,
+    private readonly columns: Box[],
+    private readonly isAtEnd = false // of the paragraph, further down
+  ) {
+    this.isMirrored = side === "left";
+    this.scene = scene;
+  }
+
+  find(all: ShapeName[], { count = all.length, isSmall }: How = {}) {
+    const shapes = all.slice(0, count);
+    const isForAll = count === 1 && all.length > 1;
+    for (const ground of (this.grounds ??= this.look())) {
+      const search = new Search(shapes, { ...ground, isSmall });
+      const crew = search.run(isForAll);
+      if (crew) return this.isMirrored ? mirrorCrew(crew) : crew;
+    }
+    return null;
+  }
+
+  private look(): Ground[] {
+    const { isMirrored, isAtEnd, columns } = this;
+    const scene = isMirrored ? mirrorScene(this.scene) : this.scene;
+    const { sentence, bounds, before } = scene;
+    const starts = isAtEnd ? endOf(sentence) : startsOf(sentence);
+    const beside = isMirrored ? columns.map(mirror) : columns;
+    // A picture without a link is no word, but they look better beside it.
+    return [() => true, ({ isLink }: Picture) => isLink].map((isInTheWay) => {
+      const walls = new Walls([...wallsIn(scene, isInTheWay), ...beside]);
+      return { starts, walls, bounds, before, isMirrored };
+    });
+  }
+}
+
+function mirrorScene({ sentence, near, taken, bounds, ...rest }: Scene): Scene {
+  return {
+    ...rest,
+    sentence: mirrorSentence(sentence),
+    near: {
+      words: near.words.map(mirror),
+      controls: near.controls.map(mirror),
+      pictures: near.pictures.map(mirror),
+      frames: near.frames.map(mirror),
+      rules: near.rules.map(mirror),
+    },
+    taken: taken.map(mirror),
+    bounds: mirror(bounds),
+  };
+}
+
+function mirrorSentence({ lines, after, side, ends }: Sentence): Sentence {
+  const { left, right } = ends;
+  return {
+    lines: lines.map(mirror),
+    after: after?.map(mirror),
+    side: side === "left" ? "right" : "left",
+    ends: { left: { ...right, x: -right.x }, right: { ...left, x: -left.x } },
+  };
+}
+
 function wallsIn(
-  { sentence, near, taken }: Scene,
-  mayNotCover: (picture: Picture) => boolean = () => true
-): Walls {
+  { sentence, near, taken }: Pick<Scene, "sentence" | "near" | "taken">,
+  isInTheWay: (picture: Picture) => boolean
+): Box[] {
   const end = sentence.lines[sentence.lines.length - 1];
-  return new Walls([
+  return [
     ...wordsAndControls(near, end),
-    ...near.pictures.filter((box) => !isInside(end, box) && mayNotCover(box)),
+    ...near.pictures.filter((box) => !isInside(end, box) && isInTheWay(box)),
     ...near.rules,
     // Standing against a frame is fine, standing on what is in it is not.
     ...near.frames
       .filter((box) => !isInside(end, box))
       .map((box) => grow(box, -5, 0)),
     ...taken.map((box) => grow(box, 2)),
-  ]);
-}
-
-function placeAmong(
-  walls: Walls,
-  shapes: ShapeName[],
-  scene: Scene,
-  isForAll = false // one creature for a crowd
-): Crew | null {
-  const search = new Search(shapes, scene, walls);
-  for (const start of startsOf(scene.sentence)) {
-    search.stand(start);
-    if (shapes.length > 1) continue;
-    // The others take turns in its place, and not all of them have arms.
-    if (!isForAll) search.hang(start);
-    search.lean(start);
-  }
-  if (search.best) return finish(search.best, scene.bounds);
-  return shapes.length > 1
-    ? placeAmong(walls, shapes.slice(0, 1), scene, true)
-    : null;
+  ];
 }
 
 /** What nobody may cover. Without a player or the like behind the sentence. */
@@ -94,260 +186,65 @@ export function wordsAndControls(near: Surroundings, end?: Box): Box[] {
   return [...near.words, ...near.controls.filter((box) => !isBehind(box))];
 }
 
-/** Whether a crew still covers nothing where it is. */
+/** Whether a crew still covers nothing where it is, and is with its words. */
 export function isStillFree(
   crew: Crew,
   scene: Pick<Scene, "near" | "taken" | "bounds"> & Partial<Scene>
 ): boolean {
   const { near, sentence, taken, bounds } = scene;
-  const walls = [...wordsAndControls(near, sentence?.lines.at(-1)), ...taken];
+  if (sentence && !isJoined(crew, sentence)) return false;
+  const walls = sentence
+    ? wallsIn({ near, sentence, taken }, ({ isLink }) => isLink)
+    : [...wordsAndControls(near), ...taken];
   const parts = crew.stroke ? [...crew.seen, crew.stroke.solid] : crew.seen;
   return parts.every(
     (part) =>
+      part.left >= bounds.left - 1 &&
       part.right <= bounds.right + 1 &&
       part.bottom <= bounds.bottom &&
       !walls.some((wall) => touch(part, wall))
   );
 }
 
-/** Where the marker leaves the words. */
-export interface Start {
-  x: number;
-  line: Box;
-  isLast: boolean;
-  underlines: boolean;
-  cost: number;
+/** Whether its stroke leaves the words where one of their lines ends. */
+function isJoined({ stroke }: Crew, sentence: Sentence): boolean {
+  if (!stroke) return true;
+  const { from, isMirrored } = stroke;
+  const there = isMirrored ? mirrorSentence(sentence) : sentence;
+  const x = isMirrored ? -from.x : from.x;
+  return [...startsOf(there), ...endOf(there)].some(
+    ({ x: startX, line }) =>
+      Math.abs(startX - x) < 2 && Math.abs(line.bottom - from.y) < 2
+  );
 }
 
-/** The end of every line, for each of them can go on into the margin. */
-function startsOf({ lines, lineEnd, endsBlock }: Sentence): Start[] {
-  const last = lines[lines.length - 1];
-  const rest = lineEnd - last.right;
-  return lines.map((line) => {
-    if (line !== last) {
-      const { right: x } = line;
-      return { x, line, isLast: false, underlines: false, cost: 0 };
-    }
+/** The right end of every line, for each of them can go on into the margin. */
+function startsOf(sentence: Sentence): Start[] {
+  const { lines, side, ends, after = [] } = sentence;
+  const { at, x, endsBlock } = ends.right;
+  const length = after.reduce((sum, { left, right }) => sum + right - left, 0);
+  const isAlmostAtEnd = side === "right" && length < FOOTNOTES;
+  const starts = lines.map((line, i): Start => {
+    const { right } = line;
+    if (i !== at) return { x: right, line, sinks: false, trail: [], cost: 0 };
+    const rest = x - right;
+    const isLong = rest > HIDDEN_ENDS;
     return {
-      x: Math.max(lineEnd, last.right),
+      x: Math.max(x, right),
       line,
-      isLast: true,
-      underlines: rest > 3,
-      cost: rest > 3 && !endsBlock ? 10 + rest * 0.02 : 0,
+      sinks: endsBlock,
+      trail: isLong ? [{ ...line, left: right, right: x }] : [],
+      cost: isLong && !endsBlock ? 10 + rest * 0.02 : 0,
     };
   });
+  return isAlmostAtEnd ? [...starts, ...endOf(sentence)] : starts;
 }
 
-interface Found extends Pick<Crew, "slots" | "seen"> {
-  pose: "stand" | "hang" | "lean";
-  cost: number;
-  start: Start;
-  ground: number; // what they stand on, or the bar they hang from
-}
-
-class Search {
-  best?: Found;
-
-  constructor(
-    private readonly shapes: ShapeName[],
-    private readonly scene: Scene,
-    private readonly walls: Walls
-  ) {}
-
-  /** On the end of the marker stroke. */
-  stand(start: Start): void {
-    const alone = this.shapes.length === 1;
-    const { endsBlock } = this.scene.sentence;
-    // At the end of a paragraph the ground may sink into the gap below. Where
-    // the next line is close, the stroke has to stay above it.
-    const drops = [0, -2, -4, -6];
-    if (start.isLast && endsBlock) for (let i = 1; i < 28; i++) drops.push(i);
-    const least = Math.max(...this.shapes.map(smallestScale));
-
-    for (let scale = alone ? 1.4 : 1.15; scale > least - 0.001; scale -= 0.05) {
-      for (const row of lineUps(this.shapes, scale)) {
-        for (const drop of drops) {
-          const cost =
-            start.cost +
-            (1.4 - scale) * (alone ? 95 : 60) +
-            Math.abs(drop) * 0.8 +
-            (alone && this.scene.before === "stand" ? 14 : 0) +
-            row.cost;
-          this.standAt(start, start.line.bottom - 1 + drop, row, cost);
-        }
-      }
-    }
-  }
-
-  private standAt(start: Start, ground: number, row: Row, cost: number): void {
-    const parts = row.seen.map((box) => ({
-      left: box.left - 1,
-      top: box.top + ground - 2,
-      right: box.right + 1,
-      bottom: box.bottom + ground,
-    }));
-    const x = this.slide(parts, start.x + 3, cost);
-    if (x === null) return;
-    const stroke = {
-      left: start.x + 4,
-      top: ground - 3,
-      right: x + row.width + 7,
-      bottom: ground + 6,
-    };
-    if (this.walls.at(stroke)) return;
-    // On its way down there.
-    const bend = { ...stroke, top: start.line.top + 4, right: start.x + 34 };
-    if (ground > start.line.bottom && this.walls.at(bend)) return;
-    this.offer({
-      cost: cost + (x - start.x) * 0.3,
-      pose: "stand",
-      slots: row.slots.map((slot) => ({
-        ...slot,
-        box: shift(slot.box, x, ground),
-      })),
-      seen: row.seen.map((box) => shift(box, x, ground)),
-      start,
-      ground,
-    });
-  }
-
-  /** From it, by two arms. */
-  hang(start: Start): void {
-    const [shape] = this.shapes;
-    if (!SHAPES[shape].arms) return;
-    const ground = start.line.bottom - 3;
-    for (let scale = 1.35; scale > 0.95; scale -= 0.05) {
-      const { width, height } = scaled(shape, "hang", scale);
-      const cost =
-        start.cost +
-        (1.4 - scale) * 95 +
-        (this.scene.before === "hang" ? 22 : -16);
-      const part = {
-        left: -5,
-        top: ground - 2,
-        right: width + 5,
-        bottom: ground + height + 7,
-      };
-      const x = this.slide([part], start.x + 6, cost);
-      if (x === null) continue;
-      const box = {
-        left: x,
-        top: ground,
-        right: x + width,
-        bottom: ground + height,
-      };
-      const stroke = {
-        left: start.x + 4,
-        top: start.line.top + 3,
-        right: box.right + 3,
-        bottom: start.line.bottom + 2,
-      };
-      if (this.walls.at(stroke)) continue;
-      this.offer({
-        cost: cost + (x - start.x) * 0.3,
-        pose: "hang",
-        slots: [{ shape, pose: "hang", scale, box }],
-        // Its arms stick out, and it dangles.
-        seen: [{ ...grow(box, 4, 0), bottom: box.bottom + 5 }],
-        start,
-        ground,
-      });
-    }
-  }
-
-  /** From behind the edge of the window, where there is hardly any margin. */
-  lean(start: Start): void {
-    const [shape] = this.shapes;
-    const { head, hips } = SHAPES[shape];
-    const { right: edge } = this.scene.bounds;
-    const { line } = start;
-    for (let scale = 1.5; scale > 0.99; scale -= 0.05) {
-      const { width } = scaled(shape, "lean", scale);
-      for (let dy = -44; dy <= 44; dy += 2) {
-        const ground = (line.top + line.bottom) / 2 + dy;
-        const box = {
-          left: edge - width,
-          top: ground - head[1] * scale,
-          right: edge,
-          bottom: ground - head[0] * scale,
-        };
-        const cost =
-          start.cost +
-          // Without legs there is not much of a head to see.
-          (hips ? 24 : 70) +
-          Math.abs(dy) * 0.5 +
-          (1.5 - scale) * 50 +
-          Math.max(0, box.left - start.x) * 0.3;
-        if (box.left < start.x + 3 || this.isWorse(cost)) continue;
-        const stroke = {
-          left: start.x + 4,
-          top: line.bottom - 6,
-          right: box.left,
-          bottom: line.bottom,
-        };
-        const part = { ...box, top: box.top - 2 };
-        if (this.isTaken(part) || this.walls.at(stroke)) continue;
-        this.offer({
-          cost,
-          pose: "lean",
-          slots: [{ shape, pose: "lean", scale, box }],
-          seen: [box],
-          start,
-          ground,
-        });
-      }
-    }
-  }
-
-  /**
-   * How far right these boxes have to go until nothing is in their way. Null
-   * when that is too far. Whatever is in the way is so until they are past it,
-   * so there is no need to try every pixel.
-   */
-  private slide(parts: Box[], from: number, cost: number): number | null {
-    let x = from;
-    for (let i = 0; i < parts.length; ) {
-      if (this.isWorse(cost + (x - from) * 0.3)) return null;
-      const part = shift(parts[i], x, 0);
-      if (!isInside(part, this.scene.bounds)) return null;
-      const wall = this.walls.at(part);
-      if (wall) {
-        x = Math.max(x + 0.5, wall.right - parts[i].left);
-        i = 0;
-      } else i++;
-    }
-    return x;
-  }
-
-  private isTaken(part: Box): boolean {
-    return !isInside(part, this.scene.bounds) || !!this.walls.at(part);
-  }
-
-  private isWorse(cost: number): boolean {
-    return !!this.best && cost >= this.best.cost;
-  }
-
-  private offer(found: Found): void {
-    if (!this.isWorse(found.cost)) this.best = found;
-  }
-}
-
-function finish({ start, ground, ...crew }: Found, bounds: Box): Crew {
-  const { pose, slots, seen } = crew;
-  const [first] = slots;
-  const middle = (first.box.left + first.box.right) / 2;
-  const end = {
-    stand: Math.max(...seen.map(({ right }) => right)) + 7,
-    hang: middle + 15 * first.scale,
-    lean: first.box.left + 3,
-  }[pose];
-  return {
-    pose,
-    slots,
-    seen,
-    stroke: drawStroke(start, pose, ground, Math.min(end, bounds.right - 1)),
-    underlines: start.underlines,
-  };
+/** Where the paragraph ends, with all of the words until there underlined. */
+function endOf({ after }: Sentence): Start[] {
+  const line = after?.at(-1);
+  if (!line) return [];
+  return [{ x: line.right, line, sinks: true, trail: after!, cost: 10 }];
 }
 
 /** Where a "zz" may go up without covering a word. One snores for all. */
@@ -357,14 +254,15 @@ export function snoreAt(
   bounds: Box
 ): { slot: number; x: number; y: number } | undefined {
   for (let slot = slots.length - 1; slot >= 0; slot--) {
-    const { box, scale } = slots[slot];
+    const { box, scale, fromLeft } = slots[slot];
     const { left, top, right, bottom } = box;
     const head = pose === "hang" ? top + 13 * scale : top;
+    const aside = fromLeft ? right - 10 : left - 8;
     const spots =
       pose === "lean"
         ? [
-            [left - 8, top - 12],
-            [left - 8, bottom - 4],
+            [aside, top - 12],
+            [aside, bottom - 4],
           ]
         : [
             [right - 5, head - 2],
@@ -383,9 +281,4 @@ export function snoreAt(
     if (free) return { slot, x: free[0] - left, y: free[1] - top };
   }
   return undefined;
-}
-
-function smallestScale(shape: ShapeName): number {
-  const { hips, height } = SHAPES[shape];
-  return hips ? Math.max(0.86, SMALLEST / height) : 0.88;
 }

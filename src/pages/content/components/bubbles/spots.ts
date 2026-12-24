@@ -36,19 +36,17 @@ export interface Spot {
   crew: Crew | null;
   since?: number; // when it first came into sight
   snore?: { slot: number; x: number; y: number };
-  rest: Range | null; // the words between the sentence and the stroke, marked
-  marks: Marks | null; // instead of what the page's scripts could see
-  isInRow: boolean; // and those of other cells in the same row of a table
+  marks: Box[]; // the lines of the sentence, relative like the crew
+  isInRow: boolean; // the marker runs on under the other cells of a table
   say: Say | null;
   covered: Covered;
   isDark: boolean;
   paper: string; // the color of the page there
 }
 
-/** What is drawn over the words, relative to the sentence like the crew. */
-export interface Marks {
-  sentence: Box[]; // line by line
-  rest: Box[];
+/** What a spot moves with. Null for one that has no ledge yet. */
+export function elementOf({ crowd: { range }, ledge }: Spot): Element | null {
+  return range ? range.startContainer.parentElement : ledge?.element ?? null;
 }
 
 export const NO_CREW: Pick<Crew, "slots" | "stroke"> = {
@@ -70,8 +68,8 @@ export function speakerOf({ crew, say }: Spot): number {
 }
 
 /** The comment whose words are there to be read. */
-export function heard({ crowd, say }: Spot): PageComment | undefined {
-  if (!say?.place || "hush" in say.content) return undefined;
+export function heard({ crowd, say, covered }: Spot): PageComment | undefined {
+  if (!say?.place || "hush" in say.content || covered.bubble) return undefined;
   return crowd.comments[say.who === "all" ? say.place.speaker : say.who];
 }
 
@@ -102,8 +100,7 @@ export class Spots {
       const known = this.spots.get(crowd.id) ?? {
         ledge: null,
         crew: null,
-        rest: null,
-        marks: null,
+        marks: [],
         isInRow: false,
         say: null,
         covered: NOTHING_COVERED,
@@ -149,10 +146,15 @@ export class Spots {
   }
 
   /** What the other crowds stand on, and what their bubbles lie on. */
-  takenFrom(spot: Spot, { withBubbles }: { withBubbles: boolean }): Box[] {
+  takenFrom(
+    spot: Spot,
+    { withBubbles = false, ofPosted = false } // only by the reader's own
+  ): Box[] {
     return this.all().flatMap((other) => {
       const isOther = other.crowd.id !== spot.crowd.id;
       if (!isOther || other.frame !== spot.frame) return [];
+      const { comments } = other.crowd;
+      if (ofPosted && !comments.some(({ isPosted }) => isPosted)) return [];
       return this.boxesOf(other, { withBubbles });
     });
   }

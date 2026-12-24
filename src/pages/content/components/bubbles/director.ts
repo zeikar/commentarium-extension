@@ -1,37 +1,42 @@
-import { around, shift, touch } from "./boxes";
+import { shift, touch } from "./boxes";
 import { Bars } from "./bars";
 import type { BubblePlace } from "./bubblePlacement";
-import type { Box, Point } from "./bubbleShape";
+import type { Box } from "./bubbleShape";
 import type { BubbleSize } from "./bubbleSize";
 import { creatureFor } from "./creatureShapes";
-import type { Crowd } from "./groups";
+import { type Crowd, isNew } from "./groups";
 import { isOnDark } from "./highlights";
 import { type Crew, MOST_DRAWN, moveCrew, type Slot } from "./crew";
 import {
   isStillFree,
   placeCrew,
   type Scene,
-  type Sentence,
   snoreAt,
   type Surroundings,
 } from "./placement";
 import { Corner } from "./corner";
+import { Covers } from "./covers";
 import { ScrollFrames } from "./scrollFrame";
-import { lookAround, Speech } from "./speech";
-import {
-  type Covered,
-  type Marks,
-  NO_CREW,
-  NOTHING_COVERED,
-  speakerOf,
-  type Spot,
-  Spots,
-} from "./spots";
-import { ledgeLine, linesOf, measureSentence, paperUnder } from "./survey";
+import { lookAround, regionOf, Speech } from "./speech";
+import { elementOf, type Spot, Spots } from "./spots";
+import { ledgeLine, measureSentence, paperUnder } from "./survey";
+import { isTrustedEvent } from "./trusted";
 import { Visitors } from "./visitors";
 
 const REST_MS = 150; // without scrolling, before one begins to speak
 const LATEST_MS = 120; // for work that finds no idle time
+const POPUP_MS = 100; // for the page to open or close a menu
+// After which it may have done so.
+const POPUP_EVENTS = [
+  "pointerover",
+  "click",
+  "focusin",
+  "keydown",
+  "transitionend",
+];
+
+// Before the page can keep an event to itself.
+const EARLY = { capture: true, passive: true };
 
 /**
  * Finds a place for every crowd near the window and keeps it there while the
@@ -40,10 +45,12 @@ const LATEST_MS = 120; // for work that finds no idle time
  */
 export class Director {
   readonly speech: Speech;
+  hasKeeper = false; // if there are others whose comments it can speak of
 
   private readonly spots = new Spots();
   private readonly frames: ScrollFrames;
   private readonly bars = new Bars();
+  private readonly covers = new Covers(this.spots, this.bars);
   private readonly corner = new Corner(this.bars);
   private readonly visitors: Visitors;
   private readonly elements = new Map<string, HTMLElement>();
@@ -52,11 +59,14 @@ export class Director {
   private readonly unchecked = new Set<string>();
   private readonly folded = new Set<string>(); // sentences out of sight
   private readonly resizes = new ResizeObserver(() => this.follow());
+  // Pages that scroll by themselves, and carousels, only change a style.
+  private readonly moves = new MutationObserver(() => this.follow());
 
   private isResized = false;
   private frameRequest = 0;
   private idleRequest = 0;
   private restTimer = 0;
+  private popupTimer = 0;
 
   constructor(
     root: ShadowRoot,
@@ -65,20 +75,28 @@ export class Director {
     this.frames = new ScrollFrames(root);
     this.speech = new Speech(root, this.spots, this.bars);
     this.visitors = new Visitors(this.spots, this.speech);
-    document.addEventListener("scroll", this.onScroll, {
-      capture: true, // for the elements that scroll
-      passive: true,
-    });
+    // Also for the elements that scroll.
+    document.addEventListener("scroll", this.onScroll, EARLY);
     window.addEventListener("resize", this.onResize);
+    document.addEventListener("click", this.onClick, EARLY);
+    for (const type of POPUP_EVENTS) {
+      document.addEventListener(type, this.expectPopup, EARLY);
+    }
   }
 
   dispose(): void {
-    document.removeEventListener("scroll", this.onScroll, { capture: true });
+    document.removeEventListener("scroll", this.onScroll, EARLY);
     window.removeEventListener("resize", this.onResize);
+    document.removeEventListener("click", this.onClick, EARLY);
+    for (const type of POPUP_EVENTS) {
+      document.removeEventListener(type, this.expectPopup, EARLY);
+    }
     this.resizes.disconnect();
+    this.moves.disconnect();
     cancelAnimationFrame(this.frameRequest);
     cancelIdleCallback(this.idleRequest);
     clearTimeout(this.restTimer);
+    clearTimeout(this.popupTimer);
     this.frames.remove();
   }
 
@@ -94,6 +112,7 @@ export class Director {
     this.watch();
     this.bars.find();
     this.follow();
+    this.lookForPopups();
     this.requestWork();
   }
 
@@ -144,17 +163,38 @@ export class Director {
     this.keepUp();
   }
 
+  /**
+   * The creatures of the reader's own comments let every click through to the
+   * page (inert.ts). A script that clicks everywhere must not find them either.
+   */
+  private readonly onClick = (event: MouseEvent) => {
+    const { clientX, clientY } = event;
+    for (const spot of this.drawn()) {
+      const { id, comments } = spot.crowd;
+      const { x, y } = this.spots.corner(spot);
+      const [left, top] = [clientX - x, clientY - y];
+      const at = { left, top, right: left, bottom: top };
+      const isHit = ({ box }: Slot, i: number) =>
+        comments[i].isPosted && touch(at, box);
+      const who = spot.crew ? spot.crew.slots.findIndex(isHit) : -1;
+      if (who !== -1 && isTrustedEvent(event)) this.speech.poke(id, who);
+    }
+    this.emit();
+  };
+
   // ---- keeping up with the page ----
 
   /** All elements around the sentences: one of them grows when the page does. */
   private watch(): void {
     this.resizes.disconnect();
+    this.moves.disconnect();
     const watched = new Set<Element>();
     for (const spot of this.spots.all()) {
       let element = elementOf(spot);
       while (element && !watched.has(element)) {
         watched.add(element);
         this.resizes.observe(element);
+        this.moves.observe(element, { attributeFilter: ["style", "class"] });
         element = element.parentElement;
       }
     }
@@ -195,6 +235,7 @@ export class Director {
 
   /** Puts everyone back to their sentences, before the next frame is drawn. */
   private follow(): void {
+    this.frames.fit();
     this.frames.sync();
     for (const { crowd, ledge, frame } of this.spots.all()) {
       const { id, range } = crowd;
@@ -232,7 +273,7 @@ export class Director {
     this.bars.read();
     for (const spot of this.spots.all()) {
       if (this.isWaiting(spot)) this.requestWork();
-      if (this.isDrawn(spot)) this.stepAside(spot);
+      if (this.isDrawn(spot)) this.covers.update(spot);
     }
     if (this.visitors.areLooking()) this.requestWork();
     this.emit();
@@ -248,7 +289,7 @@ export class Director {
     const wasDrawn = drawn.has(id);
     // The marks of a new comment are there even if no creature finds a place.
     const isDrawn =
-      !!(spot.crew ?? spot.marks) &&
+      (!!spot.crew || (isNew(spot.crowd) && spot.marks.length > 0)) &&
       this.spots.isWithin(spot, wasDrawn ? 0.5 : 0.1);
     if (isDrawn === wasDrawn) return isDrawn;
     if (isDrawn) {
@@ -261,32 +302,18 @@ export class Director {
     return isDrawn;
   }
 
-  /** From what stays in the window while the page scrolls (bars.ts). */
-  private stepAside(spot: Spot): void {
-    const { stroke, slots } = spot.crew ?? NO_CREW;
-    const { sentence = [], rest = [] } = spot.marks ?? {};
-    const marker = [...sentence, ...rest];
-    const bubble = spot.say?.place;
-    if (stroke) marker.push(stroke.solid);
-    const boxes = [...slots.map(({ box }) => box), ...marker];
-    if (bubble) boxes.push(bubble.box);
-    const { x, y } = this.spots.corner(spot);
-    const ink = this.bars
-      .inkIn(shift(around(boxes), x, y), spot.frame.element)
-      .map((box) => shift(box, -x, -y));
-    if (ink.length === 0 && spot.covered === NOTHING_COVERED) return;
+  // ---- menus and the like that the page opens ----
 
-    const isCovered = (box: Box) => ink.some((other) => touch(box, other));
-    const covered: Covered = {
-      slots: slots.map(({ box }) => isCovered(box)),
-      stroke: marker.some(isCovered),
-      // One that covers words already goes only with the one who speaks.
-      bubble: !!bubble && !bubble.covers && isCovered(bubble.box),
-    };
-    if (bubble && covered.slots[speakerOf(spot)]) covered.bubble = true;
-    if (`${Object.values(covered)}` === `${Object.values(spot.covered)}`)
-      return;
-    this.spots.change(spot.crowd.id, { covered });
+  private readonly expectPopup = () => {
+    this.popupTimer ||= window.setTimeout(() => {
+      this.popupTimer = 0;
+      this.lookForPopups();
+      this.keepUp();
+    }, POPUP_MS);
+  };
+
+  private lookForPopups(): void {
+    for (const id of this.covers.findPopups()) this.unchecked.add(id);
   }
 
   // ---- finding places ----
@@ -337,32 +364,37 @@ export class Director {
   }
 
   private moveKeeper(): void {
-    if (this.corner.update()) this.spots.isChanged = true;
+    const { corner } = this;
+    const isMoved = this.hasKeeper ? corner.update() : corner.leave();
+    if (isMoved) this.spots.isChanged = true;
   }
 
   private place(spot: Spot): void {
     const { crowd, frame } = spot;
     const { id, range } = crowd;
     this.unchecked.delete(id);
-    if (range && !measureSentence(range)) {
+    const { x, y } = this.spots.corner(spot);
+    const lines = range && measureSentence(range)?.lines;
+    const marks = lines?.map((line) => shift(line, -x, -y)) ?? [];
+    if (range && !lines) {
       this.folded.add(id);
-      this.spots.change(id, { crew: null, marks: null });
+      this.spots.change(id, { crew: null, marks });
       return;
     }
     this.folded.delete(id);
+    if (this.covers.isUnderPopup({ ...spot, marks, crew: null, say: null })) {
+      // It is not the time to look for a place.
+      this.spots.change(id, { marks });
+      return;
+    }
 
     const near = lookAround(spot);
-    const { x, y } = this.spots.corner(spot);
     const old = spot.crew && moveCrew(spot.crew, x, y);
-    const { crew, rest, isInRow } = this.findPlace(spot, old, near);
-    const trail = crew?.underlines ? rest : null;
-    // One that the page must not know of leaves what it can see as it is.
-    const isSecret = crowd.comments.some(({ isPosted }) => isPosted);
+    const { crew, isInRow } = this.findPlace(spot, old, near);
     this.counts.set(id, crowd.comments.length);
     this.spots.change(id, {
       crew: crew && moveCrew(crew, -x, -y),
-      rest: isSecret ? spot.rest : trail,
-      marks: isSecret && range ? marksOf(range, trail, { x, y }) : null,
+      marks,
       isInRow,
       snore: crew ? snoreAt(crew, near, frame.bounds) : undefined,
       isDark: isOnDark(elementOf(spot)!),
@@ -376,41 +408,47 @@ export class Director {
     const { id, range, comments } = spot.crowd;
     if (!range) {
       const crew = this.visitors.findPlace(spot, old, near);
-      return { crew, rest: null, isInRow: false };
+      return { crew, isInRow: false };
     }
-    const sceneOf = (sentence: Sentence): Scene => ({
-      sentence,
+    const around = {
       near,
+      columns: this.bars.columnsIn(regionOf(spot), spot.frame.element),
       taken: this.spots.takenFrom(spot, { withBubbles: true }),
       bounds: spot.frame.bounds,
       before: this.spots.poseAbove(spot),
-    });
+    };
     if (old && this.counts.get(id) === comments.length) {
       const { isInRow } = spot;
       const sentence = measureSentence(range, isInRow)!;
-      if (isStillFree(old, sceneOf(sentence))) {
-        return { crew: old, rest: sentence.rest, isInRow };
+      if (isStillFree(old, { ...around, sentence })) {
+        return { crew: old, isInRow };
       }
     }
-    const shapes = comments
+    const found = this.findNewPlace(spot, around);
+    if (!comments.some(({ isPosted }) => isPosted)) return found;
+    // Whoever has just written something wants to see it there, and not under a
+    // sidebar. If need be the others look for another place.
+    const isGood = ({ crew }: typeof found) =>
+      crew?.seen.every((box) => !around.columns.some((by) => touch(box, by)));
+    if (isGood(found)) return found;
+    const taken = this.spots.takenFrom(spot, { ofPosted: true });
+    const instead = this.findNewPlace(spot, { ...around, taken });
+    if (!instead.crew || (found.crew && !isGood(instead))) return found;
+    for (const other of this.spots.all()) this.unchecked.add(other.crowd.id);
+    this.unchecked.delete(id);
+    return instead;
+  }
+
+  private findNewPlace({ crowd }: Spot, around: Omit<Scene, "sentence">) {
+    const shapes = crowd.comments
       .slice(0, MOST_DRAWN)
       .map(({ id }) => creatureFor(id).shape);
+    // In a table the end of the row is better than nothing.
     for (const isInRow of [false, true]) {
-      const sentence = measureSentence(range, isInRow)!;
-      const crew = placeCrew(shapes, sceneOf(sentence));
-      if (crew) return { crew, rest: sentence.rest, isInRow };
+      const sentence = measureSentence(crowd.range!, isInRow)!;
+      const crew = placeCrew(shapes, { ...around, sentence });
+      if (crew) return { crew, isInRow };
     }
-    return { crew: null, rest: null, isInRow: false };
+    return { crew: null, isInRow: false };
   }
-}
-
-function marksOf(range: Range, rest: Range | null, { x, y }: Point): Marks {
-  const from = (marked: Range | null) =>
-    marked ? linesOf(marked).map((line) => shift(line, -x, -y)) : [];
-  return { sentence: from(range), rest: from(rest) };
-}
-
-/** What a spot moves with. Null for one that has no ledge yet. */
-function elementOf({ crowd: { range }, ledge }: Spot): Element | null {
-  return range ? range.startContainer.parentElement : ledge?.element ?? null;
 }

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent } from "@testing-library/react";
 import {
   button,
@@ -33,6 +33,16 @@ describe("who is there", () => {
     await openPage({ comments: { "One.": texts } });
     expect(creatures()).toHaveLength(7);
     expect(shadowRoot.querySelectorAll(".creature.crowd")).toHaveLength(4);
+  });
+
+  it("follows a page that a script slides along, in the next frame", async () => {
+    await openPage();
+    const before = parseFloat(crowdOn("One.").style.top);
+    const [one] = document.querySelectorAll("p");
+    one.setAttribute("at", "40 300 520 320");
+    one.style.transform = "translateY(200px)";
+    await act(() => vi.advanceTimersByTimeAsync(20));
+    expect(parseFloat(crowdOn("One.").style.top)).toBe(before + 200);
   });
 
   it("draws only those in the window, and finds the others in time", async () => {
@@ -93,6 +103,28 @@ describe("who speaks without being asked", () => {
 });
 
 describe("asking", () => {
+  it("is answered aloud as well, but nobody else is", async () => {
+    await openPage({ openCount: 1 });
+    const region = shadowRoot.querySelector("[aria-live=polite]")!;
+    expect(said()).toEqual(["First!"]);
+    expect(region).toBeEmptyDOMElement();
+    await click(crowdOn("Two.").querySelector(".creature")!);
+    expect(region).toHaveTextContent("Same.");
+    await click(crowdOn("Two.").querySelector(".creature")!);
+    expect(region).toBeEmptyDOMElement();
+  });
+
+  it("underlines the sentence without telling the page", async () => {
+    await openPage();
+    const underlines = () => shadowRoot.querySelectorAll(".quoted");
+    expect(underlines()).toHaveLength(0);
+    await click(crowdOn("Two.").querySelector(".creature")!);
+    expect(crowdOn("Two.").querySelectorAll(".quoted")).toHaveLength(1);
+    expect(underlines()).toHaveLength(1);
+    // Each line under a text that is a highlight makes every frame slower.
+    expect([...CSS.highlights.keys()]).toEqual(["commentarium-quote"]);
+  });
+
   it("wakes a sleeper, and puts it back to sleep", async () => {
     await openPage();
     const creature = () => crowdOn("Two.").querySelector(".creature")!;
@@ -132,6 +164,22 @@ describe("asking", () => {
     expect(onOpenPanel).toHaveBeenCalledOnce();
   });
 
+  it("shows how many have no room, and all of them when asked", async () => {
+    const texts = ["Number 1", "Number 2", "Number 3", "Number 4", "Number 5"];
+    // Just enough left out for one or two of them.
+    const html = ["0 0 1024 50", "165 50 1024 5000", "0 125 1024 5000"]
+      .map((at) => `<button at="${at}"></button>`)
+      .join("");
+    await openPage({ comments: { "One.": texts }, html });
+    const count = creatures().length;
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThan(4);
+    const others = button("Show all 5 comments");
+    expect(others).toHaveTextContent(`+${5 - count}`);
+    await click(others);
+    expect(shadowRoot.querySelectorAll("li")).toHaveLength(5);
+  });
+
   it("closes with Escape and leaves the focus with the creature", async () => {
     await openPage();
     await click(crowdOn("One.").querySelector(".creature")!);
@@ -142,6 +190,19 @@ describe("asking", () => {
     expect(shadowRoot.activeElement).toBe(
       crowdOn("One.").querySelector(".creature")
     );
+  });
+});
+
+describe("the pointer", () => {
+  it("goes through everything while the reader drags it over the page", async () => {
+    await openPage();
+    const { host } = shadowRoot;
+    fireEvent.pointerDown(document.body);
+    expect(host).toHaveAttribute("inert");
+    fireEvent.pointerUp(document.body);
+    expect(host).not.toHaveAttribute("inert");
+    fireEvent.pointerDown(host);
+    expect(host).not.toHaveAttribute("inert");
   });
 });
 
@@ -173,7 +234,7 @@ describe("for one page view", () => {
 
   it("leaves nothing behind when switched off", async () => {
     await openPage({ openCount: 2 });
-    expect(CSS.highlights.size).toBeGreaterThan(1);
+    expect(CSS.highlights.size).toBe(1);
     await act(() => setOnEverywhere(false));
     await wait(1000);
     expect(shadowRoot.childNodes).toHaveLength(0);

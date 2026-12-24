@@ -145,6 +145,16 @@ describe("the ledges", () => {
     ).toEqual([]);
   });
 
+  it("are not where the color above is the same", () => {
+    const page = (header: string) => `
+      <header at="0 0 900 100" style="background-color: ${header}"></header>
+      <div at="1 100 500 400" style="background-color: white"></div>`;
+    document.body.style.backgroundColor = "gray";
+    expect(ledges(page("white"))).toEqual([]);
+    expect(ledges(page("black"))).toEqual([[1, 100]]);
+    document.body.removeAttribute("style");
+  });
+
   it("show from one end to the other", () => {
     expect(
       ledges(`
@@ -181,9 +191,11 @@ describe("measureSentence", () => {
     expect(measured.lines).toEqual([
       { left: 0, top: 0, right: 100, bottom: 20 },
     ]);
-    expect(measured.lineEnd).toBe(250);
-    expect(measured.endsBlock).toBe(true);
-    expect(String(measured.rest)).toBe(" today.");
+    expect(measured.side).toBe("right");
+    expect(measured.ends).toEqual({
+      left: { at: 0, x: 0, endsBlock: false },
+      right: { at: 0, x: 250, endsBlock: true },
+    });
   });
 
   it("goes on to the end of the row only when told to", () => {
@@ -191,15 +203,32 @@ describe("measureSentence", () => {
       <td at="0 0 200 20"><mark at="0 0 100 20">It rains</mark></td>
       <td at="200 0 300 20">12 mm</td>
     </tr></table>`;
-    expect(sentence(row)!.lineEnd).toBe(100);
-    expect(sentence(row)!.rest).toBeNull();
-    expect(sentence(row, true)!.lineEnd).toBe(300);
+    expect(sentence(row)!.ends.right.x).toBe(100);
+    expect(sentence(row, true)!.ends.right.x).toBe(300);
+  });
+
+  it("goes the other way where the text does", () => {
+    const { side, ends } = sentence(
+      `<p at="0 0 300 20" dir="rtl" style="direction: rtl">
+        <mark at="200 0 300 20">It rains</mark><i at="50 0 200 20"> today.</i>
+      </p>`
+    )!;
+    expect(side).toBe("left");
+    expect(ends.left).toEqual({ at: 0, x: 50, endsBlock: true });
   });
 
   it("is nothing where the text is folded away", () => {
     expect(
       sentence(
         `<div at="0 0 300 50" style="overflow: hidden"><p at="0 60 300 80"><mark at="0 60 100 80">It rains</mark></p></div>`
+      )
+    ).toBeNull();
+  });
+
+  it("is nothing where a slider has moved it away", () => {
+    expect(
+      sentence(
+        `<div at="0 0 300 50" style="overflow: hidden"><p at="-300 0 0 20"><mark at="-300 0 -200 20">It rains</mark></p></div>`
       )
     ).toBeNull();
   });

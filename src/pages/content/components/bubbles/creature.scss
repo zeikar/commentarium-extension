@@ -32,6 +32,41 @@ $settle: cubic-bezier(0.3, 1.35, 0.5, 1);
   outline-offset: 2px;
 }
 
+// How many more there are than have a place. On the feet of the last one, for
+// there may be words all around.
+.others {
+  all: initial;
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  height: 17px;
+  padding: 0 4px;
+  border: 1.8px solid $ink;
+  border-radius: 9px;
+  background-color: #fff;
+  color: $ink;
+  font: 800 11px/14px $voice;
+  cursor: pointer;
+  transform: translate(-62%, -82%);
+
+  // There is nothing beyond the edge of the window.
+  &.lean {
+    transform: translate(-100%, -82%);
+  }
+
+  &.from-left {
+    transform: translateY(-82%);
+  }
+}
+
+.others:hover {
+  background-color: #ffe14d;
+}
+
+.others:focus-visible {
+  outline: 3px solid $focus;
+}
+
 .drawing {
   display: block;
   overflow: visible;

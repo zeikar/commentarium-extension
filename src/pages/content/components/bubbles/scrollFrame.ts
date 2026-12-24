@@ -12,6 +12,8 @@ export class ScrollFrame {
   origin: Point = { x: 0, y: 0 }; // of the content, in the window
   view: Box = { left: 0, top: 0, right: 0, bottom: 0 }; // what shows of it
 
+  private left = 0; // of the page's content, from the corner of <html>
+  private scale = 1; // of the element, in the window
   private readonly box = document.createElement("div");
   private readonly isFixed: boolean;
   private readonly scrollers: { axis: "x" | "y"; to: number }[] = [];
@@ -37,40 +39,75 @@ export class ScrollFrame {
 
   /** Where creatures may be, in the window's coordinates. */
   get bounds(): Box {
-    const { x: left, y: top } = this.origin;
-    const element = this.element ?? document.documentElement;
-    // A page that is wider than the window mostly is so by mistake.
-    const width = this.element ? element.scrollWidth : element.clientWidth;
-    const bottom = top + element.scrollHeight;
-    return { left, top, right: left + width, bottom };
+    const { element, origin, view } = this;
+    const { x: left, y: top } = origin;
+    if (!element) {
+      // A page that is wider than the window mostly is so by mistake.
+      const { clientWidth, scrollHeight } = document.documentElement;
+      return {
+        left,
+        top,
+        right: left + clientWidth,
+        bottom: top + scrollHeight,
+      };
+    }
+    const width = element.scrollWidth * this.scale;
+    const bottom = top + element.scrollHeight * this.scale;
+    // The other way around, what does not fit is on the left.
+    const right = left + view.right - view.left;
+    return isRightToLeft(element)
+      ? { left: right - width, top, right, bottom }
+      : { left, top, right: left + width, bottom };
   }
 
   /** Lays it over its element again. Its parent has to be done first. */
   sync(): void {
-    const { element, parent, content, box } = this;
-    if (!element || !parent) {
-      const { clientWidth } = document.documentElement;
-      setSize(content, { width: clientWidth });
-      const { left, top } = content.getBoundingClientRect();
-      this.origin = { x: left, y: top };
-      this.view = {
-        left: 0,
-        top: 0,
-        right: clientWidth,
-        bottom: window.innerHeight,
-      };
-      return;
+    const { element, parent } = this;
+    if (element && parent) this.layOver(element, parent);
+    else this.layOverPage();
+  }
+
+  /** As high as the page is without it. Any higher and the page would grow. */
+  fitPage(): void {
+    const { style } = this.content;
+    style.height = "0";
+    style.height = `${document.documentElement.scrollHeight}px`;
+  }
+
+  private layOverPage(): void {
+    const { content } = this;
+    const { clientWidth } = document.documentElement;
+    // Its place is relative to <html>, which some sites put in the middle.
+    const off = content.getBoundingClientRect().left + window.scrollX;
+    if (Math.abs(off) > 0.5) {
+      this.left -= off;
+      setSize(content, { left: this.left });
     }
+    setSize(content, { width: clientWidth });
+    const { left, top } = content.getBoundingClientRect();
+    this.origin = { x: left, y: top };
+    this.view = {
+      left: 0,
+      top: 0,
+      right: clientWidth,
+      bottom: window.innerHeight,
+    };
+  }
+
+  private layOver(element: Element, parent: ScrollFrame): void {
     const rect = element.getBoundingClientRect();
-    const left = rect.left + element.clientLeft;
-    const top = rect.top + element.clientTop;
-    const { clientWidth: width, clientHeight: height } = element;
+    const scale = (this.scale = scaleOf(element, rect));
+    const left = rect.left + element.clientLeft * scale;
+    const top = rect.top + element.clientTop * scale;
+    const width = element.clientWidth * scale;
+    const height = element.clientHeight * scale;
     const from = this.isFixed ? { x: 0, y: 0 } : parent.origin;
-    setSize(box, { left: left - from.x, top: top - from.y, width, height });
+    const at = { left: left - from.x, top: top - from.y, width, height };
+    setSize(this.box, at);
     this.view = { left, top, right: left + width, bottom: top + height };
     this.origin = {
-      x: left - element.scrollLeft,
-      y: top - element.scrollTop,
+      x: left - element.scrollLeft * scale,
+      y: top - element.scrollTop * scale,
     };
     this.followScroll(element);
   }
@@ -80,16 +117,18 @@ export class ScrollFrame {
   }
 
   private followScroll(element: Element): void {
+    const { scale } = this;
     if (!("ScrollTimeline" in window)) {
       // Chrome 114. One frame late, after every scroll event.
-      const { scrollLeft, scrollTop } = element;
-      this.content.style.translate = `${-scrollLeft}px ${-scrollTop}px`;
+      const [x, y] = [element.scrollLeft * scale, element.scrollTop * scale];
+      this.content.style.translate = `${-x}px ${-y}px`;
       return;
     }
     const { scrollWidth, clientWidth, scrollHeight, clientHeight } = element;
+    const further = (scrollWidth - clientWidth) * scale;
     const ranges = [
-      { axis: "x", to: scrollWidth - clientWidth },
-      { axis: "y", to: scrollHeight - clientHeight },
+      { axis: "x", to: isRightToLeft(element) ? further : -further },
+      { axis: "y", to: (clientHeight - scrollHeight) * scale },
     ] as const;
     if (ranges.every(({ to }, i) => to === this.scrollers[i]?.to)) return;
     for (const animation of this.content.getAnimations()) animation.cancel();
@@ -100,8 +139,8 @@ export class ScrollFrame {
       // the page's thread.
       this.content.animate(
         axis === "x"
-          ? { transform: ["none", `translateX(${-to}px)`] }
-          : { translate: ["none", `0 ${-to}px`] },
+          ? { transform: ["none", `translateX(${to}px)`] }
+          : { translate: ["none", `0 ${to}px`] },
         {
           fill: "both",
           timeline: new ScrollTimeline({ source: element, axis }),
@@ -133,6 +172,11 @@ export class ScrollFrames {
       }
     }
     return this.of(null);
+  }
+
+  /** After the page has changed. */
+  fit(): void {
+    this.of(null).fitPage();
   }
 
   /** From the outside in. */
@@ -179,6 +223,18 @@ function isPageScroller(element: Element): boolean {
   if (element !== document.body) return false;
   const { overflowX, overflowY } = getComputedStyle(document.documentElement);
   return overflowX === "visible" && overflowY === "visible";
+}
+
+function isRightToLeft(element: Element): boolean {
+  return getComputedStyle(element).direction === "rtl";
+}
+
+/** How large its pixels are in the window: the page may be zoomed or scaled. */
+function scaleOf(element: Element, { width }: DOMRect): number {
+  const scale = width / (element as HTMLElement).offsetWidth;
+  // Not for what comes from rounding, and SVG has no such width.
+  const isScaled = Number.isFinite(scale) && Math.abs(scale - 1) > 0.01;
+  return isScaled ? scale : 1;
 }
 
 function setSize(

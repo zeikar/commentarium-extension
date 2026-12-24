@@ -10,6 +10,11 @@ export function shift<T extends Box>(box: T, x: number, y: number): T {
   };
 }
 
+/** What is on the right of x = 0 is on the left of it then. */
+export function mirror<T extends Box>(box: T): T {
+  return { ...box, left: -box.right, right: -box.left };
+}
+
 export function grow(box: Box, x: number, y = x): Box {
   return {
     left: box.left - x,

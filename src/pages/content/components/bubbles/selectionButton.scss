@@ -3,6 +3,7 @@
 .asker {
   position: fixed;
   z-index: 11; // over everyone else
+  pointer-events: auto;
   user-select: none;
 
   // It says one word and does not wait for the creature.

@@ -20,6 +20,7 @@ import { shadowRoot } from "./shadowHost";
 import { paperUnder } from "./survey";
 import { isTrustedEvent } from "./trusted";
 import { type Mode, useKeeperMode } from "./useKeeperMode";
+import { useSight } from "./useSight";
 
 const WIDTH = 236; // px, of its bubble
 const PADDING = [16, 12]; // px, left and right of the words, and above and below
@@ -48,10 +49,7 @@ export default function Keeper(props: KeeperProps) {
   );
   const [isStartled, startle] = useStartle();
   const { pose, scale, box, fromLeft } = slot;
-  const isOnlyYours = commentCount === 0; // as far as we know
-  const count = isOnlyYours
-    ? "your comment"
-    : `${commentCount} comment${commentCount === 1 ? "" : "s"}`;
+  const count = `${commentCount} comment${commentCount === 1 ? "" : "s"}`;
 
   return createPortal(
     <div
@@ -85,9 +83,7 @@ export default function Keeper(props: KeeperProps) {
           onPlaced={onPlaced}
         >
           <p className="voice">
-            {isOnlyYours
-              ? "You left a comment on this page."
-              : commentCount === 1
+            {commentCount === 1
               ? "A stranger left a comment on this page."
               : `Strangers left ${count} on this page.`}
           </p>
@@ -180,11 +176,13 @@ function KeeperBubble({
   );
 }
 
-type ControlsProps = Pick<KeeperProps, "director" | "onFarewell"> & {
-  onWake: () => void;
-};
+type ControlsProps = Pick<
+  KeeperProps,
+  "director" | "onOpenPanel" | "onFarewell"
+> & { onWake: () => void };
 
-function Controls({ director, onWake, onFarewell }: ControlsProps) {
+function Controls(props: ControlsProps) {
+  const { director, onWake, onOpenPanel, onFarewell } = props;
   const hide = (where: string, setOn: (on: boolean) => Promise<void>) => {
     void setOn(false);
     onFarewell(
@@ -192,6 +190,7 @@ function Controls({ director, onWake, onFarewell }: ControlsProps) {
         where={where}
         hadFocus={!!shadowRoot.activeElement}
         onUndo={() => void setOn(true)}
+        onOpenPanel={onOpenPanel}
         onDone={() => onFarewell(null)}
       />
     );
@@ -220,21 +219,23 @@ function Controls({ director, onWake, onFarewell }: ControlsProps) {
       </div>
       <p className="gone">
         <span>Want us gone?</span>
-        <button
-          aria-label="Hide on this site"
-          onClick={whenTrusted(() =>
+        <SeenButton
+          label="Hide on this site"
+          onOpenPanel={onOpenPanel}
+          onClick={() =>
             hide(`on ${siteOf(hostname)}`, (on) => setOnSite(hostname, on))
-          )}
+          }
         >
           On this site
-        </button>
+        </SeenButton>
         {" · "}
-        <button
-          aria-label="Hide everywhere"
-          onClick={whenTrusted(() => hide("everywhere", setOnEverywhere))}
+        <SeenButton
+          label="Hide everywhere"
+          onOpenPanel={onOpenPanel}
+          onClick={() => hide("everywhere", setOnEverywhere)}
         >
           Everywhere
-        </button>
+        </SeenButton>
       </p>
     </>
   );
@@ -247,21 +248,50 @@ function whenTrusted(act: () => void) {
   };
 }
 
+interface SeenButtonProps {
+  label?: string;
+  hasFocus?: boolean; // from the beginning
+  onClick: () => void;
+  onOpenPanel: () => void; // instead of that
+  children: ReactNode;
+}
+
+/**
+ * For what no page may trick the reader into. When it can't be sure that they
+ * have seen the button, there is the menu in the panel.
+ */
+function SeenButton(props: SeenButtonProps) {
+  const { label, hasFocus, onClick, onOpenPanel, children } = props;
+  const button = useRef<HTMLButtonElement>(null);
+  const isSeen = useSight(button);
+  useEffect(() => {
+    if (hasFocus) button.current!.focus({ preventScroll: true });
+  }, []);
+  return (
+    <button
+      ref={button}
+      aria-label={label}
+      onClick={whenTrusted(() => (isSeen() ? onClick() : onOpenPanel()))}
+    >
+      {children}
+    </button>
+  );
+}
+
 interface FarewellProps {
   where: string;
   hadFocus: boolean;
   onUndo: () => void;
+  onOpenPanel: () => void;
   onDone: () => void;
 }
 
 /** The last of us on the page: what has happened, and the way back. */
-function Farewell({ where, hadFocus, onUndo, onDone }: FarewellProps) {
+function Farewell(props: FarewellProps) {
+  const { where, hadFocus, onUndo, onOpenPanel, onDone } = props;
   const element = useRef<HTMLDivElement>(null);
-  const undo = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    // The button that had it is gone.
-    if (hadFocus) undo.current!.focus({ preventScroll: true });
     let timer: number;
     const wait = () => {
       timer = window.setTimeout(() => {
@@ -278,9 +308,13 @@ function Farewell({ where, hadFocus, onUndo, onDone }: FarewellProps) {
     <div ref={element} className="farewell" role="status">
       <p>
         Hidden {where}.{" "}
-        <button ref={undo} onClick={whenTrusted(onUndo)}>
+        <SeenButton
+          hasFocus={hadFocus} // for the one that had it is gone
+          onClick={onUndo}
+          onOpenPanel={onOpenPanel}
+        >
           Undo
-        </button>
+        </SeenButton>
       </p>
       <small>The menu in the panel brings us back.</small>
     </div>,

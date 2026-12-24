@@ -3,13 +3,12 @@ import { createPortal } from "react-dom";
 import type { CommentAnchor } from "@pages/background/bubbles/api";
 import type { Slot } from "./crew";
 import CrowdView from "./crowd";
-import { COLORS, type ColorName, creatureFor } from "./creatureShapes";
 import { Director } from "./director";
+import { letDragsThrough } from "./drag";
 import { followPointer } from "./gaze";
 import type { Crowd } from "./groups";
-import { setHighlight } from "./highlights";
 import Keeper from "./keeper";
-import { shadowRoot } from "./shadowHost";
+import { shadowRoot, undoZoom } from "./shadowHost";
 import { heard, type Spot } from "./spots";
 import { useVoice } from "./voice";
 
@@ -55,14 +54,17 @@ export default function Stage({
 
   useEffect(() => {
     if (!director.current) return;
+    undoZoom();
     const { speech } = director.current;
     speech.quiet = quiet;
     speech.setOpeners(crowds.slice(0, openCount).map(({ id }) => id));
+    // With one the page would know that its visitor wrote the only comment.
+    director.current.hasKeeper = commentCount > 0;
     director.current.update(crowds);
-  }, [hasVoice, crowds, openCount, quiet]);
+  }, [hasVoice, crowds, commentCount, openCount, quiet]);
 
-  useSpokenMarks(spots);
   useEffect(() => followPointer(shadowRoot), []);
+  useEffect(letDragsThrough, []);
 
   return (
     <>
@@ -87,6 +89,12 @@ export default function Stage({
           onFarewell={onFarewell}
         />
       )}
+      {createPortal(
+        <div className="aloud" aria-live="polite">
+          {wordsAskedFor(spots)}
+        </div>,
+        shadowRoot
+      )}
     </>
   );
 }
@@ -96,39 +104,15 @@ interface Drawn {
   keeper?: Slot;
 }
 
-const colorNames = Object.keys(COLORS) as ColorName[];
-
-/** The marks that depend on the creatures. The others are layer.tsx's. */
-function useSpokenMarks(spots: Spot[]) {
-  useEffect(() => {
-    const restOf = (isDark: boolean) =>
-      spots.flatMap(({ rest, isDark: dark }) =>
-        rest && dark === isDark ? [rest] : []
-      );
-    setHighlight("commentarium-trail", restOf(false));
-    setHighlight("commentarium-trail-dark", restOf(true));
-    for (const color of colorNames) {
-      const said = spots.filter((spot) => {
-        const comment = heard(spot);
-        // In crowd.tsx for one that the page must not know of.
-        if (!comment || comment.isPosted) return false;
-        return creatureFor(comment.id).color === color;
-      });
-      setHighlight(
-        `commentarium-says-${color}`,
-        said.flatMap(({ crowd }) => crowd.range ?? [])
-      );
-    }
-  }, [spots]);
-
-  useEffect(
-    () => () => {
-      setHighlight("commentarium-trail", []);
-      setHighlight("commentarium-trail-dark", []);
-      for (const color of colorNames) {
-        setHighlight(`commentarium-says-${color}`, []);
-      }
-    },
-    []
-  );
+/**
+ * What the reader just asked for, again for a screen reader, which does not
+ * notice a bubble that opens somewhere else. A list can be read by itself.
+ */
+function wordsAskedFor(spots: Spot[]): string {
+  const [latest] = spots
+    .filter(({ say }) => say?.isAsked)
+    .sort((a, b) => b.say!.turn - a.say!.turn);
+  const comment = latest?.say?.who !== "all" && latest && heard(latest);
+  // Of the reader's own nothing is where the page could find it (inert.ts).
+  return comment && !comment.isPosted ? comment.text : "";
 }

@@ -16,6 +16,15 @@ declare global {
     readonly navigation: EventTarget;
   }
 
+  // Nor whether what is observed can really be seen (Intersection Observer v2).
+  interface IntersectionObserverInit {
+    trackVisibility?: boolean;
+    delay?: number;
+  }
+  interface IntersectionObserverEntry {
+    readonly isVisible: boolean;
+  }
+
   // Nor does it know scroll-driven animations.
   class ScrollTimeline extends AnimationTimeline {
     constructor(options: { source: Element; axis: "x" | "y" });
