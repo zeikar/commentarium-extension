@@ -1,13 +1,10 @@
 import { toPageUrl } from "@pages/content/components/iframe/pageUrl";
-import { ALLOWED_ORIGIN, isIframeSurface } from "../auth";
 import {
   type BubbleComment,
   type BubblesConfig,
-  type CommentAnchor,
   type PageListResponse,
   fetchBubbles,
   fetchPageList,
-  readAnchor,
 } from "./api";
 import { pageHash } from "./pageHash";
 import { pageId } from "./pageId";
@@ -29,13 +26,6 @@ export type BubblesAnswer =
   | { status: "hit"; config: BubblesConfig; comments: BubbleComment[] }
   | { status: "miss" | "off"; config: BubblesConfig }
   | { status: "error"; config?: BubblesConfig };
-
-/** What the content script receives after the user posted a quote. */
-export interface PostedMessage {
-  type: "commentarium.bubbles.posted";
-  pageUrl: string;
-  anchor: CommentAnchor;
-}
 
 // Nothing here runs on worker start-up or on a timer. The content script asks
 // only where on-page comments are on, so where they are off everywhere the
@@ -122,33 +112,3 @@ function downloadPageList(): Promise<PageList> {
     });
   return download;
 }
-
-// The panel's iframe reports a posted quote here and not with postMessage,
-// because the host page's scripts could read that and learn which comment
-// their visitor wrote. The page the relay names is the one the iframe is
-// showing, never one the message claims.
-chrome.runtime.onMessageExternal.addListener((rawMsg, sender) => {
-  const msg = rawMsg as { type?: unknown; anchor?: unknown } | null;
-  if (sender.origin !== ALLOWED_ORIGIN) return;
-  if (msg?.type !== "commentarium.bubbles.posted") return;
-  if (!sender.url || !isIframeSurface(sender.url)) return;
-
-  const pageUrl = new URL(sender.url).searchParams.get("url");
-  const tabId = sender.tab?.id;
-  if (!pageUrl || typeof tabId !== "number") return;
-
-  let anchor: CommentAnchor;
-  try {
-    anchor = readAnchor(msg.anchor);
-  } catch {
-    return;
-  }
-
-  const posted: PostedMessage = {
-    type: "commentarium.bubbles.posted",
-    pageUrl,
-    anchor,
-  };
-  // The tab may be gone by now, and then there is nothing left to mark.
-  chrome.tabs.sendMessage(tabId, posted).catch(() => {});
-});

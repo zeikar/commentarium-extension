@@ -56,7 +56,6 @@ const sendMessage = chrome.runtime.sendMessage as unknown as Mock<
   (msg: { type: string; url: string }) => Promise<BubblesAnswer>
 >;
 
-const NO_ANCHORS: CommentAnchor[] = [];
 const focusRef = createRef<FocusAnchor>();
 
 const layer = (props: Partial<Parameters<typeof BubbleLayer>[0]>) => (
@@ -64,7 +63,6 @@ const layer = (props: Partial<Parameters<typeof BubbleLayer>[0]>) => (
     pageUrl={PAGE}
     on
     onOpenPanel={() => {}}
-    postedAnchors={NO_ANCHORS}
     focusRef={focusRef}
     {...props}
   />
@@ -139,12 +137,11 @@ describe("loading", () => {
 
   it("clears the marks when switched off and loads again when on", async () => {
     sendMessage.mockResolvedValue(hit("It rains"));
-    const postedAnchors = [quote("sun shines")];
-    const update = await mountLayer({ postedAnchors });
+    const update = await mountLayer();
     await wait(1000);
-    expect(marked()).toEqual(["It rains", "sun shines"]);
+    expect(marked()).toEqual(["It rains"]);
 
-    await update({ postedAnchors, on: false });
+    await update({ on: false });
     expect(marked()).toEqual([]);
     await wait(5000);
     expect(marked()).toEqual([]);
@@ -170,16 +167,6 @@ describe("loading", () => {
       OTHER_PAGE,
     ]);
     expect(marked()).toEqual(["sun shines"]);
-  });
-
-  it("marks a posted quote too, and leaves the others marked meanwhile", async () => {
-    sendMessage.mockResolvedValue(hit("It rains"));
-    const update = await mountLayer();
-    await wait(1000);
-    await update({ postedAnchors: [quote("sun shines")] });
-    expect(marked()).toEqual(["It rains"]);
-    await wait(1000);
-    expect(marked()).toEqual(["It rains", "sun shines"]);
   });
 });
 
@@ -255,11 +242,11 @@ describe("watching", () => {
   });
 
   it("stops watching and cancels the pass when the last quote goes", async () => {
-    sendMessage.mockResolvedValue({ status: "miss", config: CONFIG });
-    const update = await mountLayer({ postedAnchors: [quote("It rains")] });
+    sendMessage.mockResolvedValue(hit("It rains"));
+    const update = await mountLayer();
     expect(connect).toHaveBeenCalledTimes(1);
 
-    await update({});
+    await update({ on: false });
     expect(disconnect).toHaveBeenCalled();
     document.body.append("New text");
     window.dispatchEvent(new Event("resize"));

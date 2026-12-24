@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import type { PostedMessage } from "@pages/background/bubbles";
 import type { CommentAnchor } from "@pages/background/bubbles/api";
 import BubbleLayer, { type FocusAnchor } from "../bubbles/layer";
 import { isOnFor, useBubbleSettings } from "../bubbles/settings";
@@ -19,9 +18,6 @@ import {
   writeRectDebounced,
 } from "./geometry";
 
-// One array, because the layer looks for the quotes again on every new one.
-const NO_ANCHORS: CommentAnchor[] = [];
-
 export default function App() {
   const [pageUrl, setPageUrl] = useState(() => toPageUrl(location.href));
   const pageUrlRef = useRef(pageUrl);
@@ -36,7 +32,6 @@ export default function App() {
 
   const bubbleSettings = useBubbleSettings();
   const on = isOnFor(bubbleSettings, location.hostname);
-  const onRef = useRef(on);
   const focusRef = useRef<FocusAnchor>(null);
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -48,7 +43,6 @@ export default function App() {
   const [pendingAnchor, setPendingAnchor] = useState<CommentAnchor | null>(
     null
   );
-  const [postedAnchors, setPostedAnchors] = useState(NO_ANCHORS);
 
   // latestRectRef is the synchronous source of truth for geometry — handlers
   // and effects read it instead of the (possibly stale) rect state.
@@ -122,12 +116,6 @@ export default function App() {
     return () => window.removeEventListener("message", onFrameMessage);
   }, []);
 
-  useEffect(() => {
-    onRef.current = on;
-    // The layer only hides them, so they would be back when it is on again.
-    if (!on) setPostedAnchors(NO_ANCHORS);
-  }, [on]);
-
   // The only place where the content script notices navigation. Sites that
   // replace the page without loading a new one don't start it again.
   useEffect(() => {
@@ -137,7 +125,6 @@ export default function App() {
       pageUrlRef.current = newPageUrl;
       setPageUrl(newPageUrl);
       setPendingAnchor(null);
-      setPostedAnchors(NO_ANCHORS);
       // A closed panel follows when it is opened: until then nobody asked for
       // this page's comments.
       if (shownRef.current) setUrl(location.href);
@@ -153,12 +140,6 @@ export default function App() {
     if (__DEV__) console.log("content view message received", msg, sender);
     if (msg.type === "toggle") {
       updatePage(msg.url);
-    } else if (msg.type === "commentarium.bubbles.posted") {
-      const { pageUrl, anchor }: PostedMessage = msg;
-      // It may be late: the user can have moved on or switched off since.
-      if (pageUrl === pageUrlRef.current && onRef.current) {
-        setPostedAnchors((posted) => [...posted, anchor]);
-      }
     }
   }, []); // Empty dependency array
 
@@ -285,7 +266,6 @@ export default function App() {
         pageUrl={pageUrl}
         on={on}
         onOpenPanel={openPanel}
-        postedAnchors={postedAnchors}
         focusRef={focusRef}
       />
     </>

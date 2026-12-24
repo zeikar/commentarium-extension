@@ -24,7 +24,6 @@ interface BubbleLayerProps {
   pageUrl: string;
   on: boolean; // the settings, for this site
   onOpenPanel: (anchor?: CommentAnchor) => void;
-  postedAnchors: CommentAnchor[]; // what the user quoted since the page loaded
   focusRef: React.Ref<FocusAnchor>;
 }
 
@@ -35,18 +34,14 @@ interface BubbleLayerProps {
 export default function BubbleLayer({
   pageUrl,
   on,
-  postedAnchors,
   focusRef,
 }: BubbleLayerProps) {
   const { comments } = usePageBubbles(pageUrl, on);
 
-  const anchors = useMemo(() => {
-    if (!on) return [];
-    return [
-      ...comments.flatMap(({ anchor }) => anchor ?? []),
-      ...postedAnchors,
-    ];
-  }, [on, comments, postedAnchors]);
+  const anchors = useMemo(
+    () => comments.flatMap(({ anchor }) => anchor ?? []),
+    [comments]
+  );
   useSentenceMarks(anchors);
 
   useImperativeHandle(focusRef, () => focusAnchor, []);

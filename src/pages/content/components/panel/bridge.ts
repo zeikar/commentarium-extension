@@ -7,8 +7,8 @@ import { isTrustedEvent } from "../bubbles/trusted";
  * names.
  *
  * The host page's own scripts can read what the iframe sends and forge what it
- * receives. So nothing private goes either way: that the user posted a comment
- * comes through the service worker instead.
+ * receives. So nothing private goes either way, such as that the user posted a
+ * comment.
  */
 const WEB_APP_ORIGIN = "https://commentarium.app";
 

@@ -213,7 +213,6 @@ describe("App on-page comments", () => {
 
 describe("App and the web app in its iframe", () => {
   const WEB_APP = "https://commentarium.app";
-  const SETTINGS_KEY = "commentarium.bubbles.settings";
   const quote = (exact: string) => ({ exact, prefix: "", suffix: "", path: "" });
   const compose = (exact: string) => [
     { type: "commentarium.host.compose", anchor: quote(exact) },
@@ -276,17 +275,8 @@ describe("App and the web app in its iframe", () => {
   const sayReady = (from?: MessageEventInit) =>
     say({ type: "commentarium.frame.ready" }, from);
 
-  const relayPosted = (pageUrl: string, exact: string) =>
-    act(() => {
-      dispatchChromeMessage({
-        type: "commentarium.bubbles.posted",
-        pageUrl,
-        anchor: quote(exact),
-      });
-    });
-
-  const marked = (name = "commentarium-quote") =>
-    [...(CSS.highlights.get(name) ?? [])].map(String);
+  const focused = () =>
+    [...(CSS.highlights.get("commentarium-quote-focus") ?? [])].map(String);
 
   it("holds a quote until the web app is ready, then hands it over once", () => {
     openPanel("It rains");
@@ -374,7 +364,7 @@ describe("App and the web app in its iframe", () => {
     openPanel();
     const inbox = listen();
     say(focusAnchor("It rains"));
-    expect(marked("commentarium-quote-focus")).toEqual(["It rains"]);
+    expect(focused()).toEqual(["It rains"]);
     expect(inbox).not.toHaveBeenCalled();
 
     say(focusAnchor("It snows"));
@@ -400,34 +390,7 @@ describe("App and the web app in its iframe", () => {
     say(focusAnchor("It rains"), from());
     say(focusAnchor("It snows"), from());
     expect(inbox).not.toHaveBeenCalled();
-    expect(marked("commentarium-quote-focus")).toEqual([]);
-  });
-
-  it("marks a sentence that the user just quoted, until the page changes", async () => {
-    const here = `${location.origin}/`;
-    relayPosted(`${location.origin}/other`, "The sun shines");
-    relayPosted(here, "It rains");
-    await navigate("/#part");
-    await wait(1000);
-    expect(marked()).toEqual(["It rains"]);
-
-    await navigate("/next");
-    await navigate("/");
-    relayPosted(here, "The sun shines");
-    await wait(1000);
-    expect(marked()).toEqual(["The sun shines"]);
-  });
-
-  it("forgets posted quotes when switched off, and takes none while off", async () => {
-    const here = `${location.origin}/`;
-    const switchTo = (offEverywhere: boolean) =>
-      act(() => chrome.storage.local.set({ [SETTINGS_KEY]: { offEverywhere } }));
-    relayPosted(here, "It rains");
-    await switchTo(true);
-    relayPosted(here, "The sun shines");
-    await switchTo(false);
-    await wait(5000);
-    expect(marked()).toEqual([]);
+    expect(focused()).toEqual([]);
   });
 });
 

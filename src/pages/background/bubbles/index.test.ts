@@ -6,8 +6,6 @@ import {
 import type { BubblesConfig } from "./api";
 import { pageHash } from "./pageHash";
 
-vi.mock("../firebase", () => ({ auth: {} }));
-
 const LIST_URL = "https://commentarium.app/api/bubbles/pages";
 const LIST_KEY = "commentarium.bubbles.list";
 const MINUTE = 60_000;
@@ -321,105 +319,14 @@ describe("responses", () => {
   });
 });
 
-describe("posted relay", () => {
-  // The iframe surface showing https://example.com/ in tab 42, as the setup's
-  // default sender.
-  const post = (
-    sender: Partial<chrome.runtime.MessageSender> = {},
-    message: object = { anchor: ANCHOR }
-  ) =>
-    dispatchExternalMessage(
-      { type: "commentarium.bubbles.posted", ...message },
-      sender
-    );
-
-  it("goes to the sender's tab, with the page from the sender's URL", async () => {
-    serve();
-    await ask(UNLISTED);
-    const before = await storedList();
-
-    await post(
-      {},
-      {
-        anchor: { ...ANCHOR, author: "me" },
-        pageUrl: "https://forged.example/",
-        tabId: 1,
-      }
-    );
-
-    expect(vi.mocked(chrome.tabs.sendMessage).mock.calls).toEqual([
-      [
-        42,
-        {
-          type: "commentarium.bubbles.posted",
-          pageUrl: "https://example.com/",
-          anchor: ANCHOR,
-        },
-      ],
-    ]);
-    expect(await storedList()).toEqual(before);
-    expect(requests()).toEqual([LIST_URL]);
-  });
-
-  const badSenders: [string, Partial<chrome.runtime.MessageSender>][] = [
-    ["another origin", { origin: "https://evil.example" }],
-    [
-      "the web site",
-      { url: "https://commentarium.app/comments?url=https://a.example/" },
-    ],
-    [
-      "another page",
-      {
-        url: "https://commentarium.app/feed?surface=extension&url=https://a.example/",
-      },
-    ],
-    [
-      "another site's URL",
-      {
-        url: "https://evil.example/comments?surface=extension&url=https://a.example/",
-      },
-    ],
-    [
-      "an iframe without a page",
-      { url: "https://commentarium.app/comments?surface=extension" },
-    ],
-    ["no URL", { url: undefined }],
-    ["no tab", { tab: undefined }],
-  ];
-
-  it.each(badSenders)("is refused from %s", async (_, sender) => {
-    expect(await post(sender)).toBeUndefined();
+describe("a posted quote", () => {
+  it("is not passed on to the page's tab", async () => {
+    // Whatever changed there, the page's scripts could take it as a sign that
+    // the new comment is their visitor's. The web app reports it all the same.
+    await dispatchExternalMessage({
+      type: "commentarium.bubbles.posted",
+      anchor: ANCHOR,
+    });
     expect(chrome.tabs.sendMessage).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["no quote", {}],
-    ["null", { anchor: null }],
-    ["an empty quote", { anchor: { ...ANCHOR, exact: " " } }],
-    [
-      "a quote that is too long",
-      { anchor: { ...ANCHOR, exact: "x".repeat(301) } },
-    ],
-    [
-      "nearby text that is too long",
-      { anchor: { ...ANCHOR, prefix: "x".repeat(33) } },
-    ],
-    [
-      "a path that is too long",
-      { anchor: { ...ANCHOR, path: "x".repeat(513) } },
-    ],
-  ])("is refused with %s", async (_, message) => {
-    expect(await post({}, message)).toBeUndefined();
-    expect(chrome.tabs.sendMessage).not.toHaveBeenCalled();
-  });
-
-  it("ignores a tab that is gone", async () => {
-    vi.mocked(chrome.tabs.sendMessage).mockRejectedValueOnce(
-      new Error("Receiving end does not exist")
-    );
-
-    // An unhandled rejection would fail the run.
-    await post();
-    expect(chrome.tabs.sendMessage).toHaveBeenCalledOnce();
   });
 });
