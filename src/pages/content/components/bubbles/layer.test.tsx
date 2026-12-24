@@ -15,6 +15,7 @@ import type { CommentAnchor } from "@pages/background/bubbles/api";
 import { buildTextIndex } from "./anchor";
 import BubbleLayer, { type FocusAnchor } from "./layer";
 import { shadowRoot } from "./shadowHost";
+import type { AddPosted } from "./usePageBubbles";
 
 // Real, but countable.
 vi.mock("./anchor", { spy: true });
@@ -64,6 +65,7 @@ const sendMessage = chrome.runtime.sendMessage as unknown as Mock<
 >;
 
 const focusRef = createRef<FocusAnchor>();
+const postedRef = createRef<AddPosted>();
 
 const layer = (props: Partial<Parameters<typeof BubbleLayer>[0]>) => (
   <BubbleLayer
@@ -73,6 +75,7 @@ const layer = (props: Partial<Parameters<typeof BubbleLayer>[0]>) => (
     introduced
     onOpenPanel={() => {}}
     focusRef={focusRef}
+    postedRef={postedRef}
     {...props}
   />
 );

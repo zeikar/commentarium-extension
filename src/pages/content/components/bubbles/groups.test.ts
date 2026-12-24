@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { BubbleComment } from "@pages/background/bubbles/api";
-import { findCrowds } from "./groups";
+import { findCrowds, isNew } from "./groups";
+import type { PageComment } from "./usePageBubbles";
 
 beforeEach(() => {
   document.body.innerHTML = `<p>It rains <b>today</b>.</p><p>It rains.</p>`;
@@ -10,13 +10,18 @@ const comment = (
   id: string,
   exact: string | null,
   prefix = ""
-): BubbleComment => ({
+): PageComment => ({
   id,
   text: `On ${exact}`,
   anchor: exact === null ? null : { exact, prefix, suffix: "", path: "" },
 });
 
-const crowds = (...comments: BubbleComment[]) =>
+const posted = (id: string, exact: string | null): PageComment => ({
+  ...comment(id, exact),
+  isPosted: true,
+});
+
+const crowds = (...comments: PageComment[]) =>
   findCrowds(comments, 2).map(({ id, comments, range }) => ({
     id,
     who: comments.map((c) => c.id).join(" "),
@@ -68,4 +73,24 @@ describe("findCrowds", () => {
       { id: "b", who: "b", quote: null },
     ]);
   });
+
+  it("always has a place for what the reader posted", () => {
+    expect(
+      crowds(
+        comment("a", null),
+        comment("b", null),
+        comment("c", null),
+        comment("d", "today"),
+        posted("e", null),
+        posted("f", "today")
+      ).map(({ who }) => who)
+    ).toEqual(["d f", "a", "b", "e"]);
+  });
+});
+
+it("isNew: only a crowd in which every comment was just posted", () => {
+  const isNewOn = (...comments: PageComment[]) =>
+    findCrowds(comments, 2).map(isNew);
+  expect(isNewOn(posted("a", "today"), posted("b", "today"))).toEqual([true]);
+  expect(isNewOn(comment("a", "today"), posted("b", "today"))).toEqual([false]);
 });

@@ -3,6 +3,7 @@ import {
   readSettings,
 } from "@pages/content/components/bubbles/settings";
 import { toPageUrl } from "@pages/content/components/iframe/pageUrl";
+import { ALLOWED_ORIGIN, isIframeSurface } from "../auth";
 import {
   type BubbleComment,
   type BubblesConfig,
@@ -32,6 +33,13 @@ export type BubblesAnswer =
   | { status: "hit"; config: BubblesConfig; comments: BubbleComment[] }
   | { status: "miss" | "off"; config: BubblesConfig }
   | { status: "error"; config?: BubblesConfig };
+
+/** What a tab receives after its reader has posted a comment in the panel. */
+export interface PostedMessage {
+  type: "commentarium.bubbles.posted";
+  pageUrl: string;
+  comment: BubbleComment;
+}
 
 // Nothing here runs on worker start-up or on a timer. The content script asks
 // only where on-page comments are on, so where they are off everywhere the
@@ -129,4 +137,46 @@ function downloadPageList(old?: PageList): Promise<PageList> {
       download = undefined;
     });
   return download;
+}
+
+// The panel's iframe reports a new comment here and not with postMessage: the
+// host page's scripts could read that, and learn which comment their visitor
+// wrote. The page is the one the iframe shows, never one the message claims.
+chrome.runtime.onMessageExternal.addListener((rawMsg, sender) => {
+  const msg = rawMsg as { type?: unknown; commentId?: unknown } | null;
+  if (sender.origin !== ALLOWED_ORIGIN) return;
+  if (msg?.type !== "commentarium.bubbles.posted") return;
+  if (!sender.url || !isIframeSurface(sender.url)) return;
+
+  const pageUrl = toPageUrl(
+    new URL(sender.url).searchParams.get("url") ?? undefined
+  );
+  const tabId = sender.tab?.id;
+  if (!pageUrl || typeof tabId !== "number") return;
+  relayPosted(tabId, pageUrl, msg.commentId).catch((error) => {
+    // The web app can't be reached, or the tab is gone.
+    if (__DEV__) console.log("bubbles: new comment not shown", error);
+  });
+});
+
+/**
+ * Reads the page's comments once more, so that the new one is shown as every
+ * other reader will see it. The list is no help here: it is hours old.
+ */
+async function relayPosted(
+  tabId: number,
+  pageUrl: string,
+  commentId: unknown
+): Promise<void> {
+  const settings = await readSettings();
+  if (!isOnFor(settings, new URL(pageUrl).hostname)) return;
+  const { config, comments } = await fetchBubbles(pageUrl);
+  const comment = comments.find(({ id }) => id === commentId);
+  if (!config.enabled || !comment) return;
+  const posted: PostedMessage = {
+    type: "commentarium.bubbles.posted",
+    pageUrl,
+    comment,
+  };
+  await chrome.tabs.sendMessage(tabId, posted);
 }

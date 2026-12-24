@@ -72,7 +72,7 @@ Chrome extensions don't load content scripts as ES modules. The workaround is in
 import("./components/panel");  // dynamic import — bundled into a single chunk
 ```
 
-Every dynamic import is a chunk of its own, so the ones inside the panel are for what most pages never need: the creatures (`import("./stage")` in [bubbles/layer.tsx](../src/pages/content/components/bubbles/layer.tsx)) are only loaded on a page with comments. `utils/plugins/custom-dynamic-import.ts` keeps Vite's helper for such imports out of the entry, which would get an `export` from it and not run at all.
+Every dynamic import is a chunk of its own, so the ones inside the panel are for what most pages never need: the creatures (`import("./stage")` in [bubbles/layer.tsx](../src/pages/content/components/bubbles/layer.tsx)) are only loaded on a page with comments, and the one that offers to comment on a selected sentence (`import("./selectionButton")`) at the first such selection. `utils/plugins/custom-dynamic-import.ts` keeps Vite's helper for such imports out of the entry, which would get an `export` from it and not run at all.
 
 ### CSS cache invalidation
 

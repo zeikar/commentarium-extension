@@ -3,6 +3,7 @@ import { render, act, cleanup, fireEvent } from "@testing-library/react";
 import App from "./app";
 import BubbleLayer from "../bubbles/layer";
 import { isTrustedEvent } from "../bubbles/trusted";
+import type { AddPosted } from "../bubbles/usePageBubbles";
 import { dispatchChromeMessage } from "../../../../../test-utils/vitest.setup";
 import { defaultRect, clampRect, rectToTransform, STORAGE_KEY } from "./geometry";
 
@@ -197,6 +198,24 @@ describe("App on-page comments", () => {
       `${location.origin}/`,
       `${location.origin}/next`,
     ]);
+  });
+
+  it("hands a posted comment to the layer", async () => {
+    render(<App />);
+    await act(async () => {});
+    const { postedRef } = vi.mocked(BubbleLayer).mock.lastCall![0];
+    const addPosted = vi.fn<AddPosted>();
+    (postedRef as React.MutableRefObject<AddPosted>).current = addPosted;
+    const msg = {
+      type: "commentarium.bubbles.posted",
+      pageUrl: `${location.origin}/`,
+      comment: { id: "mine", text: "Same.", anchor: null },
+    };
+    act(() => {
+      dispatchChromeMessage(msg);
+    });
+    expect(addPosted).toHaveBeenCalledExactlyOnceWith(msg);
+    expect(chrome.runtime.onMessage.addListener).toHaveBeenCalledOnce();
   });
 
   it("lets the layer open the panel, and never close it", async () => {

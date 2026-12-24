@@ -13,9 +13,9 @@ export type HighlightName =
  * Marks exactly these ranges and nothing else under that name, without
  * touching the page's DOM. An empty list clears the mark.
  *
- * The page's scripts can read all of it. So a quote that the user just posted
- * is not marked before it comes back from the server with everyone else's: a
- * mark of its own would tell the page which comment its visitor wrote.
+ * The page's scripts can read all of it. So nothing changes here when the
+ * reader has posted a comment: a mark of its own would tell the page which one
+ * its visitor wrote. Until the next load that is drawn in crowd.tsx instead.
  */
 export function setHighlight(name: HighlightName, ranges: Range[]): void {
   if (!CSS.highlights) return;

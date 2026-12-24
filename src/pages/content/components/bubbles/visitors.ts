@@ -1,5 +1,6 @@
 import type { Box } from "./bubbleShape";
 import { creatureFor } from "./creatureShapes";
+import { isNew } from "./groups";
 import { type Crew, moveCrew } from "./crew";
 import { isStillOver, perch } from "./perch";
 import { isStillFree, type Surroundings } from "./placement";
@@ -52,9 +53,8 @@ export class Visitors {
       .sort((a, b) => a.line.top - b.line.top);
     for (const { ledge, line } of ledges) {
       if (looking.length === 0) break;
-      if (this.isCrowded(line) || !this.settle(looking[0], ledge, near)) {
-        continue;
-      }
+      const mayBeHere = isNew(looking[0].crowd) || !this.isCrowded(line);
+      if (!mayBeHere || !this.settle(looking[0], ledge, near)) continue;
       found.push(looking.shift()!);
     }
     return found;
@@ -103,8 +103,11 @@ export class Visitors {
     );
   }
 
+  /** The reader's new ones first, who should be seen without scrolling. */
   private homeless(): Spot[] {
-    return this.all().filter(({ crew }) => !crew);
+    return this.all()
+      .filter(({ crew }) => !crew)
+      .sort((a, b) => Number(isNew(b.crowd)) - Number(isNew(a.crowd)));
   }
 
   private all(): Spot[] {

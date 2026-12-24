@@ -48,7 +48,10 @@ export default function Keeper(props: KeeperProps) {
   );
   const [isStartled, startle] = useStartle();
   const { pose, scale, box, fromLeft } = slot;
-  const count = `${commentCount} comment${commentCount === 1 ? "" : "s"}`;
+  const isOnlyYours = commentCount === 0; // as far as we know
+  const count = isOnlyYours
+    ? "your comment"
+    : `${commentCount} comment${commentCount === 1 ? "" : "s"}`;
 
   return createPortal(
     <div
@@ -82,7 +85,9 @@ export default function Keeper(props: KeeperProps) {
           onPlaced={onPlaced}
         >
           <p className="voice">
-            {commentCount === 1
+            {isOnlyYours
+              ? "You left a comment on this page."
+              : commentCount === 1
               ? "A stranger left a comment on this page."
               : `Strangers left ${count} on this page.`}
           </p>

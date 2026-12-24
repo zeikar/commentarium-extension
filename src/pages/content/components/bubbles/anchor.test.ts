@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { CommentAnchor } from "@pages/background/bubbles/api";
-import { buildTextIndex, describeRange, resolveAnchor } from "./anchor";
+import {
+  buildTextIndex,
+  describeRange,
+  lastCharacter,
+  resolveAnchor,
+} from "./anchor";
 import { setHighlight } from "./highlights";
 
 beforeEach(() => {
@@ -64,8 +69,10 @@ describe("buildTextIndex", () => {
     ["<p>I came.<br>I saw.<br>I conquered.</p>", "I came. I saw. I conquered."],
     ["<h2>Title</h2><p>First.</p><p>Second.</p>", "Title First. Second."],
     ["<ul><li>one</li><li>two</li></ul>", "one two"],
-    ["<table><tr><td>Revenue</td><td>100</td><td>200</td></tr></table>",
-      "Revenue 100 200"],
+    [
+      "<table><tr><td>Revenue</td><td>100</td><td>200</td></tr></table>",
+      "Revenue 100 200",
+    ],
     ["<div><b>one</b></div><!-- --><i>two</i>", "one two"],
     ["one<hr>two", "one two"],
     ['one<div contenteditable="">typed</div>two', "one two"],
@@ -109,7 +116,11 @@ describe("buildTextIndex", () => {
     range.setStart(one.firstChild!, 3);
     range.setEnd(two.firstChild!, 2);
     const anchor = anchorOf(range);
-    expect(anchor).toMatchObject({ exact: "tw", prefix: "one ", suffix: "o three" });
+    expect(anchor).toMatchObject({
+      exact: "tw",
+      prefix: "one ",
+      suffix: "o three",
+    });
     expect(resolve(anchor)?.startContainer).toBe(two.firstChild);
   });
 
@@ -249,6 +260,25 @@ describe("describeRange", () => {
     // "body" and 6 characters a level.
     expect(deep(84)).toHaveLength(508);
     expect(deep(85)).toBe("");
+  });
+});
+
+describe("lastCharacter", () => {
+  // A click on a paragraph's last line three times selects up to the next one.
+  it("is the last one that is quoted, wherever the range ends", () => {
+    document.body.innerHTML =
+      "<p>It rains <b>today. </b></p>\n<p>The sun shines.</p>";
+    const range = document.createRange();
+    range.setStart(textNode("It rains"), 0);
+    range.setEnd(textNode("The sun").parentElement!, 0);
+    const last = lastCharacter(range, buildTextIndex())!;
+    expect(String(last)).toBe(".");
+    expect(last.startContainer).toBe(textNode("today"));
+  });
+
+  it("is null for a range without indexed text", () => {
+    document.body.innerHTML = "<p>a <button hidden>b</button></p>";
+    expect(lastCharacter(rangeOf("b"), buildTextIndex())).toBeNull();
   });
 });
 

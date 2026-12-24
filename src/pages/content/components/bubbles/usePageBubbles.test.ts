@@ -48,7 +48,15 @@ async function mountHook(pageUrl = PAGE, on = true) {
     await act(async () => {});
   };
   const shown = () => view.result.current.comments.map(({ id }) => id);
-  return { ...view, rerender, shown };
+  const post = (id: string, pageUrl = PAGE) =>
+    act(async () =>
+      view.result.current.addPosted({
+        type: "commentarium.bubbles.posted",
+        pageUrl,
+        comment: { id, text: "Mine", anchor: null },
+      })
+    );
+  return { ...view, rerender, shown, post };
 }
 
 let hidden = false;
@@ -133,7 +141,10 @@ describe("what it shows", () => {
   ])("keeps only the config of $status", async (answer) => {
     sendMessage.mockResolvedValue(answer);
     const { result } = await mountHook();
-    expect(result.current).toEqual({ comments: [], config: answer.config });
+    expect(result.current).toMatchObject({
+      comments: [],
+      config: answer.config,
+    });
   });
 
   it.each([
@@ -142,7 +153,8 @@ describe("what it shows", () => {
   ])("shows nothing when the worker %s", async (_, answer) => {
     sendMessage.mockImplementation(answer);
     const { result } = await mountHook();
-    expect(result.current).toEqual({ comments: [] });
+    expect(result.current).toMatchObject({ comments: [] });
+    expect(result.current.config).toBeUndefined();
   });
 
   it("ignores answers for the pages before", async () => {
@@ -188,5 +200,53 @@ describe("what it shows", () => {
     await rerender(PAGE, true);
     await act(async () => answers[0](hit("late")));
     expect(shown()).toEqual([]);
+  });
+});
+
+describe("a comment that the reader posted", () => {
+  it("comes last and is told apart from the others", async () => {
+    sendMessage.mockResolvedValue(hit("a"));
+    const { result, post } = await mountHook();
+    await post("mine");
+    expect(
+      result.current.comments.map(({ id, isPosted }) => [id, isPosted])
+    ).toEqual([
+      ["a", undefined],
+      ["mine", true],
+    ]);
+  });
+
+  it("is also added on a page that had none", async () => {
+    sendMessage.mockResolvedValue({ status: "miss", config: CONFIG });
+    const { shown, post } = await mountHook();
+    await post("mine");
+    expect(shown()).toEqual(["mine"]);
+  });
+
+  it("is there once, also when the list had it already", async () => {
+    sendMessage.mockResolvedValue(hit("a"));
+    const { shown, post } = await mountHook();
+    await post("a");
+    await post("mine");
+    await post("mine");
+    expect(shown()).toEqual(["a", "mine"]);
+  });
+
+  it("is ignored on another page, and while switched off", async () => {
+    sendMessage.mockResolvedValue(hit("a"));
+    const { rerender, shown, post } = await mountHook();
+    await post("mine", OTHER_PAGE);
+    expect(shown()).toEqual(["a"]);
+    await rerender(PAGE, false);
+    await post("mine");
+    expect(shown()).toEqual([]);
+  });
+
+  it("is gone on the next page", async () => {
+    sendMessage.mockResolvedValue(hit("a"));
+    const { rerender, shown, post } = await mountHook();
+    await post("mine");
+    await rerender(OTHER_PAGE);
+    expect(shown()).toEqual(["a"]);
   });
 });

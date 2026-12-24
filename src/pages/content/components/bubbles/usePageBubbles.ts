@@ -1,12 +1,23 @@
-import { useEffect, useState } from "react";
-import type { BubblesAnswer } from "@pages/background/bubbles";
+import { useCallback, useEffect, useState } from "react";
+import type { BubblesAnswer, PostedMessage } from "@pages/background/bubbles";
 import type {
   BubbleComment,
   BubblesConfig,
 } from "@pages/background/bubbles/api";
 
+export interface PageComment extends BubbleComment {
+  /**
+   * The reader has written it since the page was loaded. The page's scripts
+   * must not find out: for them it only exists from the next load on, when it
+   * comes with everyone else's.
+   */
+  isPosted?: true;
+}
+
+export type AddPosted = (posted: PostedMessage) => void;
+
 export interface PageBubbles {
-  comments: BubbleComment[];
+  comments: PageComment[]; // with the reader's new ones at the end
   config?: BubblesConfig; // also there when the page has no comments
 }
 
@@ -16,7 +27,10 @@ const NOTHING: PageBubbles = { comments: [] };
  * What the service worker has for this page, asked for once per page view and
  * only while on-page comments are on.
  */
-export function usePageBubbles(pageUrl: string, on: boolean): PageBubbles {
+export function usePageBubbles(
+  pageUrl: string,
+  on: boolean
+): PageBubbles & { addPosted: AddPosted } {
   const wanted = on ? pageUrl : "";
   const [loaded, setLoaded] = useState({ page: wanted, bubbles: NOTHING });
   // Dropped while rendering: from an effect it would be one render too late,
@@ -42,7 +56,21 @@ export function usePageBubbles(pageUrl: string, on: boolean): PageBubbles {
     };
   }, [wanted]);
 
-  return loaded.bubbles;
+  const addPosted = useCallback<AddPosted>((posted) => {
+    setLoaded((loaded) => {
+      const { page, bubbles } = loaded;
+      const { comments } = bubbles;
+      if (page !== posted.pageUrl) return loaded; // no longer here, or off
+      if (comments.some(({ id }) => id === posted.comment.id)) return loaded;
+      const comment: PageComment = { ...posted.comment, isPosted: true };
+      return {
+        page,
+        bubbles: { ...bubbles, comments: [...comments, comment] },
+      };
+    });
+  }, []);
+
+  return { ...loaded.bubbles, addPosted };
 }
 
 async function askWorker(url: string): Promise<PageBubbles> {

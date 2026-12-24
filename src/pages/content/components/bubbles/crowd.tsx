@@ -8,12 +8,21 @@ import {
   useRef,
 } from "react";
 import Bubble from "./bubble";
-import type { Point } from "./bubbleShape";
+import type { Box, Point } from "./bubbleShape";
 import Creature, { type CreatureState } from "./creature";
+import { creatureFor } from "./creatureShapes";
 import type { Director } from "./director";
 import { FRONT, headOf, type Slot } from "./crew";
+import { isNew } from "./groups";
 import { shadowRoot } from "./shadowHost";
-import { crewFor, type Say, speakerOf, type Spot } from "./spots";
+import {
+  crewFor,
+  heard,
+  NO_CREW,
+  type Say,
+  speakerOf,
+  type Spot,
+} from "./spots";
 import type { Stroke } from "./stroke";
 
 const OPENS_AFTER_MS = 190; // the words come right after the fright
@@ -36,7 +45,7 @@ export default memo(function CrowdView({
   const { crowd, say, covered, isDark, paper } = spot;
   const { id, comments } = crowd;
   const { speech } = director;
-  const { stroke, slots } = crewFor(spot, say?.who ?? 0);
+  const { stroke, slots } = spot.crew ? crewFor(spot, say?.who ?? 0) : NO_CREW;
   const speaker = speakerOf(spot);
   const { isStartled, isOpen } = useFright(say);
 
@@ -81,6 +90,7 @@ export default memo(function CrowdView({
         close();
       }}
     >
+      <MarksDrawing spot={spot} />
       {stroke && <StrokeDrawing stroke={stroke} isCovered={covered.stroke} />}
       {slots.map((slot, i) => {
         // One for whom there is no slot speaks in the last.
@@ -181,6 +191,51 @@ function useFright(say: Say | null) {
     isStartled: passed < STARTLED_MS,
     isOpen: passed >= OPENS_AFTER_MS || say?.who === "all",
   };
+}
+
+// Red, green and blue of what is behind the words, and none of it for the words.
+const ON_LIGHT = "1 0 0 0 0  0 .88 0 0 0  0 0 .3 0 0  0 0 0 1 0"; // #ffe14d
+const ON_DARK = ".51 0 0 0 .49  0 .65 0 0 .35  0 0 1 0 0  0 0 0 1 0"; // #7d5800
+
+/**
+ * What highlights.ts does for all others, for a comment that the page must not
+ * know of. It lies over the words, so it changes the color of what it is on.
+ */
+function MarksDrawing({ spot }: { spot: Spot }) {
+  const { crowd, marks, covered, isDark } = spot;
+  const marker = useId();
+  if (!marks) return null;
+  const comment = heard(spot);
+  const says = comment?.isPosted ? creatureFor(comment.id).color : "nothing";
+  const draw = (className: string, lines: Box[], backdropFilter?: string) =>
+    lines.map(({ left, top, right, bottom }, i) => (
+      <i
+        key={i}
+        className={className}
+        style={{
+          left,
+          top,
+          width: right - left,
+          height: bottom - top,
+          backdropFilter,
+        }}
+      />
+    ));
+  return (
+    <div className={`marks says-${says}${covered.stroke ? " covered" : ""}`}>
+      <svg width="0" height="0" aria-hidden="true">
+        <filter id={marker} colorInterpolationFilters="sRGB">
+          <feColorMatrix values={isDark ? ON_DARK : ON_LIGHT} />
+        </filter>
+      </svg>
+      {draw(
+        "quoted",
+        marks.sentence,
+        isNew(crowd) ? `url("#${marker}")` : undefined
+      )}
+      {draw("trail", marks.rest)}
+    </div>
+  );
 }
 
 function StrokeDrawing({

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import font from "./voice.woff2?inline";
 
 /**
@@ -7,7 +8,7 @@ import font from "./voice.woff2?inline";
  * Bytes from the bundle and not an address, which would be a request, and one
  * that the page's CSP may forbid. Even fetching a data: URL falls under it.
  */
-export async function loadVoice(): Promise<void> {
+async function loadVoice(): Promise<void> {
   const bytes = Uint8Array.from(atob(font.split(",")[1]), (c) =>
     c.charCodeAt(0)
   );
@@ -16,4 +17,25 @@ export async function loadVoice(): Promise<void> {
     weight: "500 800",
   });
   document.fonts.add(await face.load());
+}
+
+let voice: Promise<void> | undefined;
+
+/** Whether the words can be laid out now. */
+export function useVoice(): boolean {
+  const [isLoaded, setIsLoaded] = useState(false);
+  useEffect(() => {
+    let isMounted = true;
+    // They speak in another font if it can't be loaded.
+    voice ??= loadVoice().catch((e) => {
+      if (__DEV__) console.log("[bubbles] no font", e);
+    });
+    void voice.then(() => {
+      if (isMounted) setIsLoaded(true);
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+  return isLoaded;
 }

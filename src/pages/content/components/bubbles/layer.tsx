@@ -7,15 +7,16 @@ import {
   useRef,
   useState,
 } from "react";
-import type {
-  BubbleComment,
-  CommentAnchor,
-} from "@pages/background/bubbles/api";
+import type { CommentAnchor } from "@pages/background/bubbles/api";
 import { buildTextIndex, resolveAnchor } from "./anchor";
-import { type Crowd, findCrowds } from "./groups";
+import { type Crowd, findCrowds, isNew } from "./groups";
 import { isOnDark, setHighlight } from "./highlights";
-import type { StageProps } from "./stage";
-import { usePageBubbles } from "./usePageBubbles";
+import {
+  type AddPosted,
+  type PageComment,
+  usePageBubbles,
+} from "./usePageBubbles";
+import { OWN_ROOTS, useSelectedQuote } from "./useSelectedQuote";
 
 const PASS_DELAY_MS = 1000;
 // A pass over a very long page blocks it for a while. On one that never rests
@@ -23,7 +24,9 @@ const PASS_DELAY_MS = 1000;
 const PASS_REST_FACTOR = 20;
 const FLASH_MS = 2000;
 
-const OWN_ROOTS = "#commentarium-content-view-root, #commentarium-bubbles-root";
+// Most pages never need them, so each is in a chunk of its own.
+const loadStage = () => import("./stage");
+const loadSelectionButton = () => import("./selectionButton");
 
 /** Scrolls to a quoted sentence. False when it is not on the page. */
 export type FocusAnchor = (anchor: CommentAnchor) => boolean;
@@ -35,6 +38,7 @@ interface BubbleLayerProps {
   introduced: boolean; // the keeper has said what this is, on some page
   onOpenPanel: (anchor?: CommentAnchor) => void;
   focusRef: React.Ref<FocusAnchor>;
+  postedRef: React.Ref<AddPosted>;
 }
 
 /**
@@ -48,10 +52,15 @@ export default function BubbleLayer({
   introduced,
   onOpenPanel,
   focusRef,
+  postedRef,
 }: BubbleLayerProps) {
-  const { comments, config } = usePageBubbles(pageUrl, on);
+  const { comments, config, addPosted } = usePageBubbles(pageUrl, on);
   const crowds = useCrowds(comments, config?.cornerCount ?? 0);
-  const Stage = useStage(comments.length > 0);
+  const Stage = useLazy(loadStage, comments.length > 0);
+  const [quote, forgetQuote] = useSelectedQuote(
+    config?.selectionEnabled ? config.quoteMaxLength : 0
+  );
+  const SelectionButton = useLazy(loadSelectionButton, quote !== null);
   // Stays for a moment when everything else here has gone.
   const [farewell, setFarewell] = useState<ReactNode>(null);
   useEffect(() => {
@@ -59,13 +68,14 @@ export default function BubbleLayer({
   }, [on]);
 
   useImperativeHandle(focusRef, () => focusAnchor, []);
+  useImperativeHandle(postedRef, () => addPosted, [addPosted]);
 
   return (
     <>
       {Stage && config && crowds && (
         <Stage
           crowds={crowds}
-          commentCount={comments.length}
+          commentCount={comments.filter(({ isPosted }) => !isPosted).length}
           openCount={config.openCount}
           quiet={quiet}
           introduced={introduced}
@@ -73,25 +83,37 @@ export default function BubbleLayer({
           onFarewell={setFarewell}
         />
       )}
+      {SelectionButton && quote && (
+        <SelectionButton
+          end={quote.end}
+          onClick={() => {
+            forgetQuote();
+            onOpenPanel(quote.anchor);
+          }}
+        />
+      )}
       {farewell}
     </>
   );
 }
 
-/** The part with the creatures. Most pages never need it. */
-function useStage(isNeeded: boolean): ComponentType<StageProps> | null {
-  const [Stage, setStage] = useState<ComponentType<StageProps> | null>(null);
+/** Loads a component when it is needed for the first time. Null until then. */
+function useLazy<Props>(
+  load: () => Promise<{ default: ComponentType<Props> }>,
+  isNeeded: boolean
+): ComponentType<Props> | null {
+  const [Loaded, setLoaded] = useState<ComponentType<Props> | null>(null);
   useEffect(() => {
     if (!isNeeded) return;
-    import("./stage").then(
-      (module) => setStage(() => module.default),
+    load().then(
+      (module) => setLoaded(() => module.default),
       // The extension was updated under an open page, and the file is gone.
       (e) => {
-        if (__DEV__) console.log("[bubbles] no stage", e);
+        if (__DEV__) console.log("[bubbles] not loaded", e);
       }
     );
-  }, [isNeeded]);
-  return isNeeded ? Stage : null;
+  }, [load, isNeeded]);
+  return isNeeded ? Loaded : null;
 }
 
 /**
@@ -99,13 +121,10 @@ function useStage(isNeeded: boolean): ComponentType<StageProps> | null {
  * Null before the first time.
  */
 function useCrowds(
-  comments: BubbleComment[],
+  comments: PageComment[],
   cornerCount: number
 ): Crowd[] | null {
-  const [found, setFound] = useState<{
-    comments: BubbleComment[];
-    crowds: Crowd[];
-  }>();
+  const [crowds, setCrowds] = useState<Crowd[] | null>(null);
   const latest = useRef({ comments, cornerCount });
   const pendingPass = useRef<number>();
   const lastPassMs = useRef(0);
@@ -119,7 +138,7 @@ function useCrowds(
       const { comments, cornerCount } = latest.current;
       const crowds = findCrowds(comments, cornerCount);
       markSentences(crowds);
-      setFound({ comments, crowds });
+      setCrowds(crowds);
       lastPassMs.current = performance.now() - startedAt;
     }, Math.max(PASS_DELAY_MS, PASS_REST_FACTOR * lastPassMs.current));
   }, []);
@@ -150,15 +169,18 @@ function useCrowds(
       window.clearTimeout(pendingPass.current);
       pendingPass.current = undefined;
       markSentences([]);
+      setCrowds(null);
     };
   }, [hasComments, requestPass]);
 
-  // Never those of the page before.
-  return found?.comments === comments ? found.crowds : null;
+  // Every page begins without any, so these are never those of the one before.
+  return hasComments ? crowds : null;
 }
 
 function markSentences(crowds: Crowd[]): void {
-  const ranges = crowds.flatMap(({ range }) => range ?? []);
+  const ranges = crowds
+    .filter((crowd) => !isNew(crowd)) // see setHighlight
+    .flatMap(({ range }) => range ?? []);
   const dark = new Set(
     ranges.filter((range) => isOnDark(range.startContainer.parentElement!))
   );

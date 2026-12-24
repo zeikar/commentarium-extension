@@ -1,7 +1,7 @@
 import { around, shift, touch } from "./boxes";
 import { Bars } from "./bars";
 import type { BubblePlace } from "./bubblePlacement";
-import type { Box } from "./bubbleShape";
+import type { Box, Point } from "./bubbleShape";
 import type { BubbleSize } from "./bubbleSize";
 import { creatureFor } from "./creatureShapes";
 import type { Crowd } from "./groups";
@@ -20,12 +20,14 @@ import { ScrollFrames } from "./scrollFrame";
 import { lookAround, Speech } from "./speech";
 import {
   type Covered,
+  type Marks,
+  NO_CREW,
   NOTHING_COVERED,
   speakerOf,
   type Spot,
   Spots,
 } from "./spots";
-import { ledgeLine, measureSentence, paperUnder } from "./survey";
+import { ledgeLine, linesOf, measureSentence, paperUnder } from "./survey";
 import { Visitors } from "./visitors";
 
 const REST_MS = 150; // without scrolling, before one begins to speak
@@ -46,6 +48,7 @@ export class Director {
   private readonly visitors: Visitors;
   private readonly elements = new Map<string, HTMLElement>();
   private readonly outlines = new Map<string, string>(); // of what they are at
+  private readonly counts = new Map<string, number>(); // that got a place there
   private readonly unchecked = new Set<string>();
   private readonly folded = new Set<string>(); // sentences out of sight
   private readonly resizes = new ResizeObserver(() => this.follow());
@@ -243,8 +246,10 @@ export class Director {
     const { drawn } = this.spots;
     const { id } = spot.crowd;
     const wasDrawn = drawn.has(id);
+    // The marks of a new comment are there even if no creature finds a place.
     const isDrawn =
-      !!spot.crew && this.spots.isWithin(spot, wasDrawn ? 0.5 : 0.1);
+      !!(spot.crew ?? spot.marks) &&
+      this.spots.isWithin(spot, wasDrawn ? 0.5 : 0.1);
     if (isDrawn === wasDrawn) return isDrawn;
     if (isDrawn) {
       drawn.add(id);
@@ -258,10 +263,12 @@ export class Director {
 
   /** From what stays in the window while the page scrolls (bars.ts). */
   private stepAside(spot: Spot): void {
-    const { stroke, slots } = spot.crew!;
+    const { stroke, slots } = spot.crew ?? NO_CREW;
+    const { sentence = [], rest = [] } = spot.marks ?? {};
+    const marker = [...sentence, ...rest];
     const bubble = spot.say?.place;
-    const boxes = slots.map(({ box }) => box);
-    if (stroke) boxes.push(stroke.solid);
+    if (stroke) marker.push(stroke.solid);
+    const boxes = [...slots.map(({ box }) => box), ...marker];
     if (bubble) boxes.push(bubble.box);
     const { x, y } = this.spots.corner(spot);
     const ink = this.bars
@@ -272,7 +279,7 @@ export class Director {
     const isCovered = (box: Box) => ink.some((other) => touch(box, other));
     const covered: Covered = {
       slots: slots.map(({ box }) => isCovered(box)),
-      stroke: !!stroke && isCovered(stroke.solid),
+      stroke: marker.some(isCovered),
       // One that covers words already goes only with the one who speaks.
       bubble: !!bubble && !bubble.covers && isCovered(bubble.box),
     };
@@ -339,7 +346,7 @@ export class Director {
     this.unchecked.delete(id);
     if (range && !measureSentence(range)) {
       this.folded.add(id);
-      this.spots.change(id, { crew: null });
+      this.spots.change(id, { crew: null, marks: null });
       return;
     }
     this.folded.delete(id);
@@ -348,9 +355,14 @@ export class Director {
     const { x, y } = this.spots.corner(spot);
     const old = spot.crew && moveCrew(spot.crew, x, y);
     const { crew, rest, isInRow } = this.findPlace(spot, old, near);
+    const trail = crew?.underlines ? rest : null;
+    // One that the page must not know of leaves what it can see as it is.
+    const isSecret = crowd.comments.some(({ isPosted }) => isPosted);
+    this.counts.set(id, crowd.comments.length);
     this.spots.change(id, {
       crew: crew && moveCrew(crew, -x, -y),
-      rest,
+      rest: isSecret ? spot.rest : trail,
+      marks: isSecret && range ? marksOf(range, trail, { x, y }) : null,
       isInRow,
       snore: crew ? snoreAt(crew, near, frame.bounds) : undefined,
       isDark: isOnDark(elementOf(spot)!),
@@ -361,7 +373,7 @@ export class Director {
 
   /** Whoever has a place keeps it as long as nothing is in the way there. */
   private findPlace(spot: Spot, old: Crew | null, near: Surroundings) {
-    const { range, comments } = spot.crowd;
+    const { id, range, comments } = spot.crowd;
     if (!range) {
       const crew = this.visitors.findPlace(spot, old, near);
       return { crew, rest: null, isInRow: false };
@@ -373,7 +385,7 @@ export class Director {
       bounds: spot.frame.bounds,
       before: this.spots.poseAbove(spot),
     });
-    if (old) {
+    if (old && this.counts.get(id) === comments.length) {
       const { isInRow } = spot;
       const sentence = measureSentence(range, isInRow)!;
       if (isStillFree(old, sceneOf(sentence))) {
@@ -390,6 +402,12 @@ export class Director {
     }
     return { crew: null, rest: null, isInRow: false };
   }
+}
+
+function marksOf(range: Range, rest: Range | null, { x, y }: Point): Marks {
+  const from = (marked: Range | null) =>
+    marked ? linesOf(marked).map((line) => shift(line, -x, -y)) : [];
+  return { sentence: from(range), rest: from(rest) };
 }
 
 /** What a spot moves with. Null for one that has no ledge yet. */

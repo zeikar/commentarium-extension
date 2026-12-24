@@ -1,0 +1,17 @@
+// Whoever hangs from a selected sentence (selectionButton.tsx).
+
+.asker {
+  position: fixed;
+  z-index: 11; // over everyone else
+  user-select: none;
+
+  // It says one word and does not wait for the creature.
+  .bubble {
+    font-size: 15px;
+    cursor: pointer;
+  }
+
+  .creature:hover .line {
+    fill: #ffe14d;
+  }
+}

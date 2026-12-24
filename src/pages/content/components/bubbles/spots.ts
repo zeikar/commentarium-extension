@@ -6,6 +6,7 @@ import type { Crowd } from "./groups";
 import { type Crew, recast } from "./crew";
 import type { ScrollFrame } from "./scrollFrame";
 import type { Ledge } from "./survey";
+import type { PageComment } from "./usePageBubbles";
 
 /** What a crowd says. */
 export interface Say {
@@ -30,16 +31,30 @@ export interface Spot {
   crowd: Crowd;
   frame: ScrollFrame;
   ledge: Ledge | null; // for a comment on the whole page, once it has found one
-  crew: Crew | null; // relative to the first line of the sentence, or the ledge
+  // Relative to the first line of the sentence, or the ledge. Null when there is
+  // no place for it.
+  crew: Crew | null;
   since?: number; // when it first came into sight
   snore?: { slot: number; x: number; y: number };
-  rest: Range | null; // the words between the sentence and the stroke
+  rest: Range | null; // the words between the sentence and the stroke, marked
+  marks: Marks | null; // instead of what the page's scripts could see
   isInRow: boolean; // and those of other cells in the same row of a table
   say: Say | null;
   covered: Covered;
   isDark: boolean;
   paper: string; // the color of the page there
 }
+
+/** What is drawn over the words, relative to the sentence like the crew. */
+export interface Marks {
+  sentence: Box[]; // line by line
+  rest: Box[];
+}
+
+export const NO_CREW: Pick<Crew, "slots" | "stroke"> = {
+  slots: [],
+  stroke: null,
+};
 
 export const NOTHING_COVERED: Covered = {
   slots: [],
@@ -52,6 +67,12 @@ export function speakerOf({ crew, say }: Spot): number {
   if (!say) return -1;
   if (say.who === "all") return say.place?.speaker ?? -1;
   return Math.min(say.who, crew!.slots.length - 1);
+}
+
+/** The comment whose words are there to be read. */
+export function heard({ crowd, say }: Spot): PageComment | undefined {
+  if (!say?.place || "hush" in say.content) return undefined;
+  return crowd.comments[say.who === "all" ? say.place.speaker : say.who];
 }
 
 /** Its crew while this one speaks, who may have no place of their own. */
@@ -82,6 +103,7 @@ export class Spots {
         ledge: null,
         crew: null,
         rest: null,
+        marks: null,
         isInRow: false,
         say: null,
         covered: NOTHING_COVERED,

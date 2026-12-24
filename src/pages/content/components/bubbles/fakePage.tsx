@@ -1,8 +1,13 @@
 import { vi } from "vitest";
+import { createRef } from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import type { BubblesAnswer } from "@pages/background/bubbles";
-import type { BubbleComment } from "@pages/background/bubbles/api";
+import type {
+  BubbleComment,
+  CommentAnchor,
+} from "@pages/background/bubbles/api";
 import BubbleLayer from "./layer";
+import type { AddPosted } from "./usePageBubbles";
 import { type BubbleSettings, isOnFor, SETTINGS_KEY } from "./settings";
 import { shadowRoot } from "./shadowHost";
 import { useBubbleSettings } from "./useBubbleSettings";
@@ -76,19 +81,21 @@ interface PageOptions {
   html?: string; // after the sentences that are not in it
   openCount?: number;
   cornerCount?: number;
+  selectionEnabled?: boolean;
   settings?: Partial<BubbleSettings>;
 }
 
+const PAGE = "https://example.com/article";
+
+const postedRef = createRef<AddPosted>();
+
 interface PageProps {
   pageUrl?: string;
-  onOpenPanel?: () => void;
+  onOpenPanel?: (anchor?: CommentAnchor) => void;
 }
 
 /** With the settings as they are stored, like in the panel's app. */
-function Page({
-  pageUrl = "https://example.com/article",
-  ...props
-}: PageProps) {
+function Page({ pageUrl = PAGE, ...props }: PageProps) {
   const settings = useBubbleSettings();
   return (
     <BubbleLayer
@@ -98,6 +105,7 @@ function Page({
       introduced={settings.introduced}
       onOpenPanel={() => {}}
       focusRef={{ current: null }}
+      postedRef={postedRef}
       {...props}
     />
   );
@@ -113,6 +121,7 @@ export async function openPage({
   html = "",
   openCount = 0,
   cornerCount = 0,
+  selectionEnabled = true,
   settings,
 }: PageOptions = {}) {
   document.body.innerHTML =
@@ -125,26 +134,29 @@ export async function openPage({
       (text): BubbleComment => ({
         id: `${exact} ${text}`,
         text,
-        anchor: { exact, prefix: "", suffix: "", path: "" },
+        anchor: quote(exact),
       })
     )
   );
   list.push(...onAll.map((text) => ({ id: text, text, anchor: null })));
   const config = {
     enabled: true,
-    selectionEnabled: true,
+    selectionEnabled,
     openCount,
     cornerCount,
     listRefreshMinutes: 360,
     quoteMaxLength: 300,
   };
-  const answer: BubblesAnswer = { status: "hit", config, comments: list };
+  const answer: BubblesAnswer =
+    list.length > 0
+      ? { status: "hit", config, comments: list }
+      : { status: "miss", config };
   vi.mocked(chrome.runtime.sendMessage).mockImplementation(async () => answer);
   await chrome.storage.local.set({
     [SETTINGS_KEY]: { introduced: true, ...settings },
   });
 
-  const onOpenPanel = vi.fn();
+  const onOpenPanel = vi.fn<(anchor?: CommentAnchor) => void>();
   const view = render(<Page onOpenPanel={onOpenPanel} />);
   await wait(1000);
   await act(() => vi.dynamicImportSettled());
@@ -154,6 +166,28 @@ export async function openPage({
     update: (props: PageProps) =>
       view.rerender(<Page onOpenPanel={onOpenPanel} {...props} />),
   };
+}
+
+const quote = (exact: string): CommentAnchor => ({
+  exact,
+  prefix: "",
+  suffix: "",
+  path: "",
+});
+
+/** What the reader wrote in the panel, once the worker has passed it on. */
+export async function post(text: string, on?: string, pageUrl = PAGE) {
+  const anchor = on === undefined ? null : quote(on);
+  const comment = { id: `mine: ${text}`, text, anchor };
+  await act(async () =>
+    postedRef.current!({
+      type: "commentarium.bubbles.posted",
+      pageUrl,
+      comment,
+    })
+  );
+  await act(() => vi.dynamicImportSettled());
+  await wait(3000);
 }
 
 export const crowds = () => [

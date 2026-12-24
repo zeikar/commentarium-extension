@@ -176,16 +176,8 @@ a::highlight(commentarium-quote-dark) {
   text-decoration-skip-ink: none;
 }
 
-// A sentence in the color of the creature that is speaking about it, a little
-// darker where that would be hard to see on the marker.
-$says: (
-  "tomato": #fb4a32,
-  "cobalt": #2f64ff,
-  "marigold": #e89a00,
-  "leaf": #3dac2c,
-  "pink": #ff4c9f,
-  "violet": #9d55f2,
-);
+// A sentence in the color of the creature that is speaking about it.
+@import "./components/bubbles/says.scss";
 @each $name, $color in $says {
   ::highlight(commentarium-says-#{$name}) {
     text-decoration: underline 2.5px $color;

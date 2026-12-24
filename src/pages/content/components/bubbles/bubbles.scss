@@ -84,13 +84,40 @@ $voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold", system-ui,
   stop-color: #f2b21c;
 }
 
+// ---- the marks of a comment that was just posted (crowd.tsx) ----
+
+@import "./says.scss";
+
+.quoted,
+.trail {
+  position: absolute;
+  box-sizing: border-box;
+  animation: draw 0.17s ease-out;
+}
+
+.trail {
+  border-bottom: 3px solid #ffe14d;
+  margin-top: 3px;
+}
+
+.dark .trail {
+  border-color: #e3a008;
+}
+
+@each $name, $color in $says {
+  .says-#{$name} .quoted {
+    border-bottom: 2.5px solid $color;
+  }
+}
+
 @import "./creature.scss";
 @import "./creatureMoods.scss";
 @import "./bubble.scss";
 @import "./keeper.scss";
+@import "./selectionButton.scss";
 
 .bubble.settled,
-.settled :is(.clip, .pop, .stroke) {
+.settled :is(.clip, .pop, .stroke, .quoted, .trail) {
   animation: none;
 }
 

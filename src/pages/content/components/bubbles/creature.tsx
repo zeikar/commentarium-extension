@@ -1,4 +1,10 @@
-import { type CSSProperties, memo, useEffect, useState } from "react";
+import {
+  type CSSProperties,
+  memo,
+  type ReactNode,
+  useEffect,
+  useState,
+} from "react";
 import type { Point } from "./bubbleShape";
 import {
   ARM,
@@ -35,8 +41,10 @@ interface CreatureProps {
   snore?: Point; // where its "zz" goes up, if it is one that snores
   isExpanded?: boolean; // if clicking it shows more than what it says itself
   isCovered?: boolean; // by something it must not be seen on
+  isBlank?: boolean; // of a comment that nobody has written yet
   fromLeft?: boolean; // where it leans in from, instead of the right
   onClick: () => void;
+  children?: ReactNode; // what belongs to the button besides the creature
 }
 
 /** One comment's creature. Its box ends at the ground, or begins at the bar. */
@@ -52,8 +60,10 @@ export default function Creature({
   snore,
   isExpanded = state === "speaking",
   isCovered,
+  isBlank,
   fromLeft = false,
   onClick,
+  children,
 }: CreatureProps) {
   const { shape, color } = creatureFor(commentId);
   const { blinking, glance } = useIdle(state !== "asleep");
@@ -91,7 +101,12 @@ export default function Creature({
       >
         <span className="pop">
           <span className="hop">
-            <Drawing shape={shape} color={color} scale={scale} pose={pose} />
+            <Drawing
+              shape={shape}
+              color={isBlank ? undefined : color}
+              scale={scale}
+              pose={pose}
+            />
           </span>
         </span>
       </span>
@@ -106,6 +121,7 @@ export default function Creature({
           <i>z</i>
         </span>
       )}
+      {children}
     </button>
   );
 }
@@ -165,7 +181,7 @@ function useIdle(awake: boolean): { blinking: boolean; glance: Point } {
 
 interface DrawingProps {
   shape: ShapeName;
-  color: ColorName;
+  color?: ColorName; // white without one
   scale: number;
   pose?: Pose;
 }
@@ -189,7 +205,7 @@ export const Drawing = memo(function Drawing({
       viewBox={`0 0 ${width} ${tall}`}
       style={
         {
-          "--color": COLORS[color],
+          "--color": color ? COLORS[color] : "#fff",
           "--line": `${line}px`,
           "--edge": `${edge}px`,
           "--arm": `${line * 2 + 2.6}px`,
@@ -366,7 +382,7 @@ function shutEye(
 }
 
 /** They hold on to the edge that a peeking creature looks over. */
-function Hands({ shape, color, scale }: Omit<DrawingProps, "pose">) {
+function Hands({ shape, color, scale }: Required<Omit<DrawingProps, "pose">>) {
   const { width } = SHAPES[shape];
   const { line, edge } = weight(scale);
   const x = width / 2 - 2.5;

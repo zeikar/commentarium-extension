@@ -24,12 +24,16 @@ export interface TextIndex {
   runs: Run[];
 }
 
+/** What the reader types. */
+export const FIELDS =
+  "input, textarea, select, [contenteditable]:not([contenteditable='false' i])";
+
 // Never part of a quote or of the public text around it: code, what the reader
 // types, and fallback text that is not shown although its element is visible.
 // The extension's own roots need no entry, they sit on <html>.
 const SKIPPED = [
   "script, style, noscript, template",
-  "input, textarea, select, [contenteditable]:not([contenteditable='false' i])",
+  FIELDS,
   "audio, canvas, iframe, meter, progress, video",
 ].join();
 
@@ -127,20 +131,39 @@ export function describeRange(
   index: TextIndex
 ): CommentAnchor | null {
   const { text } = index;
-  let start = offsetOf(index, range.startContainer, range.startOffset);
-  let end = offsetOf(index, range.endContainer, range.endOffset);
-  // The server trims `exact`. Trimmed here, the space stays in the text around
-  // it, where resolveAnchor looks for it.
-  if (text[start] === " ") start++;
-  if (text[end - 1] === " ") end--;
-  if (start >= end) return null;
-
+  const span = spanOf(range, index);
+  if (!span) return null;
+  const [start, end] = span;
   return {
     exact: cut(text, start, end),
     prefix: cut(text, Math.max(0, start - CONTEXT_LENGTH), start),
     suffix: cut(text, end, end + CONTEXT_LENGTH),
     path: pathTo(runAt(index, start).node.parentElement!),
   };
+}
+
+/**
+ * The last character that describeRange would quote. The range itself can end
+ * anywhere after it, even in the next paragraph.
+ */
+export function lastCharacter(range: Range, index: TextIndex): Range | null {
+  const span = spanOf(range, index);
+  return span && rangeOf(index, span[1] - 1, span[1]);
+}
+
+/** Where its text begins and ends in the index, or null when it has none. */
+function spanOf(
+  range: Range,
+  index: TextIndex
+): [start: number, end: number] | null {
+  const { text } = index;
+  let start = offsetOf(index, range.startContainer, range.startOffset);
+  let end = offsetOf(index, range.endContainer, range.endOffset);
+  // The server trims `exact`. Trimmed here, the space stays in the text around
+  // it, where resolveAnchor looks for it.
+  if (text[start] === " ") start++;
+  if (text[end - 1] === " ") end--;
+  return start < end ? [start, end] : null;
 }
 
 /** Finds the described text on the page as it is now, or null. */
@@ -173,9 +196,12 @@ export function resolveAnchor(
     hinted &&
     best.find((start) => runAt(index, start).node.parentElement === hinted);
   const start = hintedStart ?? best[0];
+  return rangeOf(index, start, start + exact.length);
+}
 
+function rangeOf(index: TextIndex, start: number, end: number): Range {
   const first = locate(index, start);
-  const last = locate(index, start + exact.length - 1);
+  const last = locate(index, end - 1);
   const range = document.createRange();
   range.setStart(first.node, first.offset);
   range.setEnd(last.node, last.offset + 1);

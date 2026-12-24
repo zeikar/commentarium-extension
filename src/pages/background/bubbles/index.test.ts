@@ -6,6 +6,8 @@ import {
 import type { BubblesConfig } from "./api";
 import { pageHash } from "./pageHash";
 
+vi.mock("../firebase", () => ({ auth: {} }));
+
 const LIST_URL = "https://commentarium.app/api/bubbles/pages";
 const LIST_KEY = "commentarium.bubbles.list";
 const MINUTE = 60_000;
@@ -344,14 +346,123 @@ describe("responses", () => {
   });
 });
 
-describe("a posted quote", () => {
-  it("is not passed on to the page's tab", async () => {
-    // Whatever changed there, the page's scripts could take it as a sign that
-    // the new comment is their visitor's. The web app reports it all the same.
-    await dispatchExternalMessage({
-      type: "commentarium.bubbles.posted",
-      anchor: ANCHOR,
-    });
-    expect(chrome.tabs.sendMessage).not.toHaveBeenCalled();
+describe("a posted comment", () => {
+  // From the iframe that shows https://example.com/ in tab 42, as the setup's
+  // default sender.
+  const PAGE_REQUEST =
+    "https://commentarium.app/api/bubbles?url=" +
+    encodeURIComponent("https://example.com/");
+
+  const post = async (
+    sender: Partial<chrome.runtime.MessageSender> = {},
+    message: object = { commentId: "c1" }
+  ) => {
+    const answer = await dispatchExternalMessage(
+      { type: "commentarium.bubbles.posted", ...message },
+      sender
+    );
+    expect(answer).toBeUndefined();
+    // Until everything that it may have started is done.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  const relayed = () => vi.mocked(chrome.tabs.sendMessage).mock.calls;
+
+  it.each([
+    ["with a quote", COMMENTS[0]],
+    ["without one", COMMENTS[1]],
+  ])("%s goes to the sender's tab as the server has it", async (_, comment) => {
+    serve();
+    await post(
+      {},
+      {
+        commentId: comment.id,
+        pageUrl: "https://forged.example/",
+        text: "forged",
+        tabId: 1,
+      }
+    );
+
+    expect(requests()).toEqual([PAGE_REQUEST]);
+    expect(relayed()).toEqual([
+      [
+        42,
+        {
+          type: "commentarium.bubbles.posted",
+          pageUrl: "https://example.com/",
+          comment,
+        },
+      ],
+    ]);
+  });
+
+  const url = (address: string) => ({ url: address });
+  const badSenders: [string, Partial<chrome.runtime.MessageSender>][] = [
+    ["another origin", { origin: "https://evil.example" }],
+    [
+      "the web site",
+      url("https://commentarium.app/comments?url=https://a.example/"),
+    ],
+    [
+      "another page of it",
+      url(
+        "https://commentarium.app/feed?surface=extension&url=https://a.example/"
+      ),
+    ],
+    [
+      "another site's URL",
+      url(
+        "https://evil.example/comments?surface=extension&url=https://a.test/"
+      ),
+    ],
+    [
+      "an iframe without a page",
+      url("https://commentarium.app/comments?surface=extension"),
+    ],
+    ["no URL", { url: undefined }],
+    ["no tab", { tab: undefined }],
+  ];
+  it.each(badSenders)("is refused from %s", async (_, sender) => {
+    await post(sender);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(relayed()).toEqual([]);
+  });
+
+  it.each([{ offEverywhere: true }, { offSites: ["example.com"] }])(
+    "causes no request with %j saved",
+    async (settings) => {
+      await chrome.storage.local.set({
+        "commentarium.bubbles.settings": settings,
+      });
+      await post();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(relayed()).toEqual([]);
+    }
+  );
+
+  it.each([
+    ["is not among the page's comments", { comments: [COMMENTS[1]] }],
+    ["comes while the display is switched off", { config: OFF }],
+  ])("is not passed on when it %s", async (_, page) => {
+    serve({ page: { ...PAGE, ...page } });
+    await post();
+    expect(requests()).toEqual([PAGE_REQUEST]);
+    expect(relayed()).toEqual([]);
+  });
+
+  it("is not passed on without an ID, or when the server is down", async () => {
+    serve();
+    await post({}, {});
+    serve({ page: new TypeError("Failed to fetch") });
+    await post(); // an unhandled rejection would fail the run
+    expect(relayed()).toEqual([]);
+  });
+
+  it("ignores a tab that is gone", async () => {
+    serve();
+    vi.mocked(chrome.tabs.sendMessage).mockRejectedValueOnce(
+      new Error("Receiving end does not exist")
+    );
+    await post();
+    expect(relayed()).toHaveLength(1);
   });
 });

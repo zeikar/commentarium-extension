@@ -10,12 +10,12 @@ import type { Crowd } from "./groups";
 import { setHighlight } from "./highlights";
 import Keeper from "./keeper";
 import { shadowRoot } from "./shadowHost";
-import type { Spot } from "./spots";
-import { loadVoice } from "./voice";
+import { heard, type Spot } from "./spots";
+import { useVoice } from "./voice";
 
 export interface StageProps {
   crowds: Crowd[]; // a new list after every pass over the page
-  commentCount: number; // also those that have no creature
+  commentCount: number; // of other people, also those that have no creature
   openCount: number; // crowds that begin to speak without being asked
   quiet: boolean;
   introduced: boolean;
@@ -96,41 +96,23 @@ interface Drawn {
   keeper?: Slot;
 }
 
-function useVoice(): boolean {
-  const [isLoaded, setIsLoaded] = useState(false);
-  useEffect(() => {
-    let isMounted = true;
-    loadVoice()
-      // They speak in another font then.
-      .catch((e) => {
-        if (__DEV__) console.log("[bubbles] no font", e);
-      })
-      .finally(() => {
-        if (isMounted) setIsLoaded(true);
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-  return isLoaded;
-}
-
 const colorNames = Object.keys(COLORS) as ColorName[];
 
 /** The marks that depend on the creatures. The others are layer.tsx's. */
 function useSpokenMarks(spots: Spot[]) {
   useEffect(() => {
     const restOf = (isDark: boolean) =>
-      spots.flatMap(({ crew, rest, isDark: dark }) =>
-        crew!.underlines && rest && dark === isDark ? [rest] : []
+      spots.flatMap(({ rest, isDark: dark }) =>
+        rest && dark === isDark ? [rest] : []
       );
     setHighlight("commentarium-trail", restOf(false));
     setHighlight("commentarium-trail-dark", restOf(true));
     for (const color of colorNames) {
-      const said = spots.filter(({ say, crowd: { comments } }) => {
-        if (!say?.place || "hush" in say.content) return false;
-        const who = say.who === "all" ? say.place.speaker : say.who;
-        return creatureFor(comments[who].id).color === color;
+      const said = spots.filter((spot) => {
+        const comment = heard(spot);
+        // In crowd.tsx for one that the page must not know of.
+        if (!comment || comment.isPosted) return false;
+        return creatureFor(comment.id).color === color;
       });
       setHighlight(
         `commentarium-says-${color}`,

@@ -3,6 +3,7 @@ import type { CommentAnchor } from "@pages/background/bubbles/api";
 import BubbleLayer, { type FocusAnchor } from "../bubbles/layer";
 import { isOnFor } from "../bubbles/settings";
 import { useBubbleSettings } from "../bubbles/useBubbleSettings";
+import type { AddPosted } from "../bubbles/usePageBubbles";
 import IFrame from "../iframe";
 import { toPageUrl } from "../iframe/pageUrl";
 import { postToFrame, readFrameMessage } from "./bridge";
@@ -34,6 +35,7 @@ export default function App() {
   const bubbleSettings = useBubbleSettings();
   const on = isOnFor(bubbleSettings, location.hostname);
   const focusRef = useRef<FocusAnchor>(null);
+  const postedRef = useRef<AddPosted>(null);
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   // The iframe whose web app is listening. Another page's iframe is another
@@ -141,6 +143,8 @@ export default function App() {
     if (__DEV__) console.log("content view message received", msg, sender);
     if (msg.type === "toggle") {
       updatePage(msg.url);
+    } else if (msg.type === "commentarium.bubbles.posted") {
+      postedRef.current?.(msg);
     }
   }, []); // Empty dependency array
 
@@ -270,6 +274,7 @@ export default function App() {
         introduced={bubbleSettings.introduced}
         onOpenPanel={openPanel}
         focusRef={focusRef}
+        postedRef={postedRef}
       />
     </>
   );
