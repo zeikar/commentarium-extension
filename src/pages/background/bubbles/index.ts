@@ -1,3 +1,7 @@
+import {
+  isOnFor,
+  readSettings,
+} from "@pages/content/components/bubbles/settings";
 import { toPageUrl } from "@pages/content/components/iframe/pageUrl";
 import {
   type BubbleComment,
@@ -15,8 +19,10 @@ const RETRY_MINUTES = 10;
 
 interface PageList extends PageListResponse {
   fetchedAt: number;
-  attemptedAt: number; // also set by a refresh that failed
+  attemptedAt: number; // also set by a download that failed
 }
+
+type FailedDownload = Pick<PageList, "attemptedAt">; // no list so far
 
 /**
  * The answer to `commentarium.bubbles.get`. `config` is the newest one this
@@ -52,6 +58,13 @@ async function getBubbles(url: string | undefined): Promise<BubblesAnswer> {
     const pageUrl = toPageUrl(url);
     if (!(await isListed(pageUrl, list))) return { status: "miss", config };
 
+    // Again, although the content script asks only while they are on: waiting
+    // for the first list can take seconds, and they may be off since.
+    const settings = await readSettings();
+    if (!isOnFor(settings, new URL(pageUrl).hostname)) {
+      return { status: "off", config };
+    }
+
     const page = await fetchBubbles(pageUrl);
     config = page.config;
     if (!config.enabled) return { status: "off", config };
@@ -74,39 +87,44 @@ async function isListed(pageUrl: string, list: PageList): Promise<boolean> {
 
 async function getPageList(): Promise<PageList> {
   const stored = await chrome.storage.local.get(LIST_KEY);
-  const list = stored[LIST_KEY] as PageList | undefined;
-  if (!list) return downloadPageList();
+  const list = stored[LIST_KEY] as PageList | FailedDownload | undefined;
+  const mayTry =
+    Date.now() >= (list?.attemptedAt ?? 0) + RETRY_MINUTES * MINUTE_MS;
 
-  const dueAt = Math.max(
-    list.fetchedAt + list.config.listRefreshMinutes * MINUTE_MS,
-    list.attemptedAt + RETRY_MINUTES * MINUTE_MS
-  );
-  if (Date.now() >= dueAt) void refreshPageList(list);
-  return list;
-}
-
-async function refreshPageList(old: PageList): Promise<void> {
-  try {
-    await downloadPageList();
-  } catch (error) {
-    if (__DEV__) console.log("bubbles: list refresh failed", error);
-    await chrome.storage.local.set({
-      [LIST_KEY]: { ...old, attemptedAt: Date.now() },
+  if (!list || !("hashes" in list)) {
+    if (!mayTry) throw new Error("bubbles: no page list yet");
+    return downloadPageList();
+  }
+  const dueAt = list.fetchedAt + list.config.listRefreshMinutes * MINUTE_MS;
+  if (mayTry && Date.now() >= dueAt) {
+    downloadPageList(list).catch((error) => {
+      if (__DEV__) console.log("bubbles: list refresh failed", error);
     });
   }
+  return list;
 }
 
 // Shared, so pages opened together cause one download.
 let download: Promise<PageList> | undefined;
 
-function downloadPageList(): Promise<PageList> {
+function downloadPageList(old?: PageList): Promise<PageList> {
   download ??= fetchPageList()
-    .then(async (response) => {
-      const now = Date.now();
-      const list = { ...response, fetchedAt: now, attemptedAt: now };
-      await chrome.storage.local.set({ [LIST_KEY]: list });
-      return list;
-    })
+    .then(
+      async (response) => {
+        const now = Date.now();
+        const list = { ...response, fetchedAt: now, attemptedAt: now };
+        await chrome.storage.local.set({ [LIST_KEY]: list });
+        return list;
+      },
+      async (error) => {
+        // Without an old list too: every page view would try again, and the
+        // server would see when each of them was.
+        await chrome.storage.local.set({
+          [LIST_KEY]: { ...old, attemptedAt: Date.now() },
+        });
+        throw error;
+      }
+    )
     .finally(() => {
       download = undefined;
     });

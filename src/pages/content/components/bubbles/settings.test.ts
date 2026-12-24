@@ -6,8 +6,8 @@ import {
   setOnEverywhere,
   setOnSite,
   setQuiet,
-  useBubbleSettings,
 } from "./settings";
+import { useBubbleSettings } from "./useBubbleSettings";
 
 const SETTINGS_KEY = "commentarium.bubbles.settings";
 const HERE = "news.example";

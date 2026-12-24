@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { CommentAnchor } from "@pages/background/bubbles/api";
 import BubbleLayer, { type FocusAnchor } from "../bubbles/layer";
-import { isOnFor, useBubbleSettings } from "../bubbles/settings";
+import { isOnFor } from "../bubbles/settings";
+import { useBubbleSettings } from "../bubbles/useBubbleSettings";
 import IFrame from "../iframe";
 import { toPageUrl } from "../iframe/pageUrl";
 import { postToFrame, readFrameMessage } from "./bridge";

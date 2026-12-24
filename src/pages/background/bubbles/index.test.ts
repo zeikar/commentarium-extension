@@ -102,6 +102,25 @@ describe("what is sent", () => {
     expect(requests()).toEqual([LIST_URL, LISTED_REQUEST]);
   });
 
+  it.each([{ offEverywhere: true }, { offSites: ["listed.example"] }])(
+    "asks about no page when %j was saved while the first list was loading",
+    async (settings) => {
+      let answerList!: (response: Response) => void;
+      vi.mocked(fetch).mockReturnValueOnce(
+        new Promise((resolve) => (answerList = resolve))
+      );
+      const answer = ask(LISTED);
+      await vi.waitFor(() => expect(requests()).toEqual([LIST_URL]));
+      await chrome.storage.local.set({
+        "commentarium.bubbles.settings": settings,
+      });
+      answerList(Response.json(LIST));
+
+      expect(await answer).toEqual({ status: "off", config: CONFIG });
+      expect(requests()).toEqual([LIST_URL]);
+    }
+  );
+
   it("sends no cookies, headers or body with either request", async () => {
     const timeout = vi.spyOn(AbortSignal, "timeout");
     serve();
@@ -220,12 +239,18 @@ describe("page list", () => {
     expect(listRequests()).toHaveLength(3);
   });
 
-  it("answers error, and asks about no page, without any list", async () => {
+  it("is not asked for by every page view while the first download fails", async () => {
     serve({ list: new TypeError("Failed to fetch") });
-
     expect(await ask(LISTED)).toEqual({ status: "error" });
+    vi.setSystemTime(START + 9 * MINUTE);
+    expect(await ask(LISTED)).toEqual({ status: "error" });
+    expect(await ask(UNLISTED)).toEqual({ status: "error" });
     expect(requests()).toEqual([LIST_URL]);
-    expect(await storedList()).toBeUndefined();
+
+    vi.setSystemTime(START + 10 * MINUTE);
+    serve();
+    expect(await ask(LISTED)).toMatchObject({ status: "hit" });
+    expect(requests()).toEqual([LIST_URL, LIST_URL, LISTED_REQUEST]);
   });
 });
 
@@ -315,7 +340,7 @@ describe("responses", () => {
     serve({ list: { config: CONFIG, hashes: [LISTED_HASH, 5] } });
 
     expect(await ask(LISTED)).toEqual({ status: "error" });
-    expect(await storedList()).toBeUndefined();
+    expect(await storedList()).toEqual({ attemptedAt: START });
   });
 });
 

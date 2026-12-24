@@ -6,8 +6,8 @@ import {
   render,
   within,
 } from "@testing-library/react";
-import { useBubbleSettings } from "../bubbles/settings";
 import { isTrustedEvent } from "../bubbles/trusted";
+import { useBubbleSettings } from "../bubbles/useBubbleSettings";
 import Header from "./header";
 
 // The real guard unless a test replaces it.
