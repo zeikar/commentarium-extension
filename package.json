@@ -1,7 +1,7 @@
 {
   "name": "Commentarium",
   "version": "0.3.4",
-  "description": "Rate and comment on any web page from a side panel. See what others said, or start the thread. Google or anonymous sign-in.",
+  "description": "See comments on the page itself, next to the words they are about. Select a sentence to add yours, or rate the page in the panel.",
   "license": "MIT",
   "repository": {
     "type": "git",
