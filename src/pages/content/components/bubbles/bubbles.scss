@@ -105,16 +105,17 @@ $voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold", system-ui,
 
 @import "./says.scss";
 
+// The lines are borders below the box: inside, they would cut the tails off the
+// words, and a "g" would read as a "q".
 .quoted,
 .trail {
   position: absolute;
-  box-sizing: border-box;
+  box-sizing: content-box;
   animation: draw 0.17s ease-out;
 }
 
 .trail {
   border-bottom: 3px solid #ffe14d;
-  margin-top: 3px;
 }
 
 .dark .trail {
