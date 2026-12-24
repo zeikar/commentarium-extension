@@ -19,17 +19,16 @@ interface Start {
 
 /**
  * The marker runs on from the words, thins out, and widens again under whoever
- * holds on to it. Null when they are too close for that.
+ * holds on to it.
  */
 export function drawStroke(
   { x, line, trail }: Start,
   pose: "stand" | "hang" | "lean",
   ground: number,
   end: number
-): Stroke | null {
+): Stroke {
   const left = x - 0.5;
   const length = end - left;
-  if (length < 5) return null;
 
   // It begins as high as the mark, or as thin as the line under the words that
   // follow it.

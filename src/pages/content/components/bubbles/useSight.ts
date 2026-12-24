@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 
 const SEEN_MS = 300; // or the page could slip it under a click
 
@@ -20,8 +20,5 @@ export function useSight(element: RefObject<Element>): () => boolean {
     observer.observe(element.current!);
     return () => observer.disconnect();
   }, [element]);
-  return useCallback(
-    () => performance.now() - (since.current ?? Infinity) > SEEN_MS,
-    []
-  );
+  return () => performance.now() - (since.current ?? Infinity) > SEEN_MS;
 }

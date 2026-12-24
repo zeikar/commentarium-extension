@@ -116,13 +116,10 @@ function isPopupAt(
     isLoose ||= position === "absolute" || position === "fixed";
     isRaised ||= position !== "static" && Number(zIndex) > 0;
     isRaised ||= element.matches(":modal, :popover-open");
-    element = element.parentElement ?? hostOf(element);
+    element =
+      element.parentElement ?? (element.getRootNode() as ShadowRoot).host;
   }
   return isPainted && isLoose && isRaised;
-}
-
-function hostOf(element: Element): Element | undefined {
-  return (element.getRootNode() as ShadowRoot).host;
 }
 
 /** From one corner to the other. More would take too long for every menu. */

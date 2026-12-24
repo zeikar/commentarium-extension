@@ -291,25 +291,21 @@ export function measureSentence(
   const root = isInRow ? document.body : block;
   const before = restOfLine(lines[0], textBefore(range, root));
   const after = restOfLine(last, textAfter(range, root));
-  const [first, end] = [0, lines.length - 1];
-  const rest = { lines, after: linesAfter(range, block) };
-  return getComputedStyle(block).direction === "rtl"
-    ? {
-        ...rest,
-        side: "left",
-        ends: {
-          left: { at: end, x: after.left, endsBlock: after.endsBlock },
-          right: { at: first, x: before.right, endsBlock: false },
-        },
-      }
-    : {
-        ...rest,
-        side: "right",
-        ends: {
-          left: { at: first, x: before.left, endsBlock: false },
-          right: { at: end, x: after.right, endsBlock: after.endsBlock },
-        },
-      };
+  const isRightToLeft = getComputedStyle(block).direction === "rtl";
+  const [from, side] = isRightToLeft
+    ? (["right", "left"] as const)
+    : (["left", "right"] as const);
+  const { endsBlock } = after;
+  const start = { at: 0, x: before[from], endsBlock: false };
+  const end = { at: lines.length - 1, x: after[side], endsBlock };
+  return {
+    lines,
+    after: linesAfter(range, block),
+    side,
+    ends: isRightToLeft
+      ? { left: end, right: start }
+      : { left: start, right: end },
+  };
 }
 
 /** Its text, line by line. */

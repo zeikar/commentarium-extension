@@ -35,9 +35,6 @@ const POPUP_EVENTS = [
   "transitionend",
 ];
 
-// Before the page can keep an event to itself.
-const EARLY = { capture: true, passive: true };
-
 /**
  * Finds a place for every crowd near the window and keeps it there while the
  * page moves. It runs only after something has moved, and leaves what is not
@@ -57,10 +54,11 @@ export class Director {
   private readonly outlines = new Map<string, string>(); // of what they are at
   private readonly counts = new Map<string, number>(); // that got a place there
   private readonly unchecked = new Set<string>();
-  private readonly folded = new Set<string>(); // sentences out of sight
   private readonly resizes = new ResizeObserver(() => this.follow());
   // Pages that scroll by themselves, and carousels, only change a style.
   private readonly moves = new MutationObserver(() => this.follow());
+
+  private readonly listening = new AbortController();
 
   private isResized = false;
   private frameRequest = 0;
@@ -75,22 +73,20 @@ export class Director {
     this.frames = new ScrollFrames(root);
     this.speech = new Speech(root, this.spots, this.bars);
     this.visitors = new Visitors(this.spots, this.speech);
+    const { signal } = this.listening;
+    // Before the page can keep an event to itself.
+    const early = { capture: true, passive: true, signal };
     // Also for the elements that scroll.
-    document.addEventListener("scroll", this.onScroll, EARLY);
-    window.addEventListener("resize", this.onResize);
-    document.addEventListener("click", this.onClick, EARLY);
+    document.addEventListener("scroll", this.onScroll, early);
+    window.addEventListener("resize", this.onResize, { signal });
+    document.addEventListener("click", this.onClick, early);
     for (const type of POPUP_EVENTS) {
-      document.addEventListener(type, this.expectPopup, EARLY);
+      document.addEventListener(type, this.expectPopup, early);
     }
   }
 
   dispose(): void {
-    document.removeEventListener("scroll", this.onScroll, EARLY);
-    window.removeEventListener("resize", this.onResize);
-    document.removeEventListener("click", this.onClick, EARLY);
-    for (const type of POPUP_EVENTS) {
-      document.removeEventListener(type, this.expectPopup, EARLY);
-    }
+    this.listening.abort();
     this.resizes.disconnect();
     this.moves.disconnect();
     cancelAnimationFrame(this.frameRequest);
@@ -251,7 +247,7 @@ export class Director {
 
       const outline = [last.right - first.left, last.bottom - first.top];
       const key = `${lines.length} ${outline.map(Math.round)}`;
-      if (key !== this.outlines.get(id) || this.folded.has(id)) {
+      if (key !== this.outlines.get(id)) {
         this.outlines.set(id, key);
         this.unchecked.add(id);
       }
@@ -364,9 +360,7 @@ export class Director {
   }
 
   private moveKeeper(): void {
-    const { corner } = this;
-    const isMoved = this.hasKeeper ? corner.update() : corner.leave();
-    if (isMoved) this.spots.isChanged = true;
+    if (this.hasKeeper && this.corner.update()) this.spots.isChanged = true;
   }
 
   private place(spot: Spot): void {
@@ -377,11 +371,10 @@ export class Director {
     const lines = range && measureSentence(range)?.lines;
     const marks = lines?.map((line) => shift(line, -x, -y)) ?? [];
     if (range && !lines) {
-      this.folded.add(id);
+      this.outlines.delete(id); // to look again whenever something moves
       this.spots.change(id, { crew: null, marks });
       return;
     }
-    this.folded.delete(id);
     if (this.covers.isUnderPopup({ ...spot, marks, crew: null, say: null })) {
       // It is not the time to look for a place.
       this.spots.change(id, { marks });

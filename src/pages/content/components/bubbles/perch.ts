@@ -67,7 +67,6 @@ export function isStillOver({ slots: [{ box }] }: Crew, ledge: Box): boolean {
 /** The crew of one who is by itself. */
 export function alone(slot: Slot): Crew {
   return {
-    pose: slot.pose === "lean" || slot.pose === "peek" ? slot.pose : "stand",
     slots: [slot],
     seen: partsOf(slot),
     stroke: null,

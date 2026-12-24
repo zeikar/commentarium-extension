@@ -23,7 +23,6 @@ export interface Slot {
 
 /** The creatures of a sentence, each at its place. */
 export interface Crew {
-  pose: "stand" | "hang" | "lean" | "peek";
   slots: Slot[]; // the first comment's first, those in front before the others
   seen: Box[]; // what shows of each, as much as the ones in front leave
   stroke: Stroke | null; // of the marker, from the words to the feet

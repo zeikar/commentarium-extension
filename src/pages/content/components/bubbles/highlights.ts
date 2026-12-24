@@ -13,7 +13,6 @@ export type HighlightName =
  * its visitor wrote. Until the next load that is drawn in crowd.tsx instead.
  */
 export function setHighlight(name: HighlightName, ranges: Range[]): void {
-  if (!CSS.highlights) return;
   if (ranges.length === 0) {
     CSS.highlights.delete(name);
     return;

@@ -1,16 +1,9 @@
 // The one creature in the corner of the window, and its bubble (keeper.tsx).
 
-// Not over the page: only the creature and the bubble are in the way.
 .keeper {
   position: fixed;
   inset: 0;
   z-index: 10;
-  pointer-events: none;
-}
-
-.keeper :is(.creature, .bubble),
-.farewell {
-  pointer-events: auto;
 }
 
 // Where it was hiding from words it comes up again.
@@ -106,6 +99,7 @@
 
 .farewell {
   position: fixed;
+  pointer-events: auto;
   left: 14px;
   bottom: 14px;
   max-width: min(300px, calc(100vw - 28px));

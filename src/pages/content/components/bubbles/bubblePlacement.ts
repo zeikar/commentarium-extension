@@ -188,12 +188,10 @@ class Search {
     let tail = straightTail(box, side, head);
     let cost = 0;
     if (tail.parts.some((part) => this.others.at(part))) {
-      if (isAsked) {
-        // From the side it is hard to tell who is meant.
-        tail = stopAtCrew(tail, side, crew);
-        cost += side === "left" || side === "right" ? 45 : 12;
-      } else if (strict) return null;
-      else cost += 40;
+      if (!isAsked) return null;
+      // From the side it is hard to tell who is meant.
+      tail = stopAtCrew(tail, side, crew);
+      cost += side === "left" || side === "right" ? 45 : 12;
     }
     if (touch(box, grow(at(tail.tip), 0.01))) return null;
     if (tail.length < 6 || tail.length > LONGEST_TAIL) return null;

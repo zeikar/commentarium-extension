@@ -61,25 +61,20 @@ export function useSelectedQuote(
       wait();
     };
 
+    const listening = new AbortController();
+    const { signal } = listening;
     // Before the page can keep any of it to itself.
-    const early = { capture: true, passive: true };
-    const pointerEvents = ["pointerdown", "pointerup", "pointercancel"];
-    document.addEventListener("selectionchange", onSelectionChange);
-    for (const type of pointerEvents) {
+    const early = { capture: true, passive: true, signal };
+    document.addEventListener("selectionchange", onSelectionChange, { signal });
+    for (const type of ["pointerdown", "pointerup", "pointercancel"]) {
       document.addEventListener(type, onPointer, early);
     }
     document.addEventListener("scroll", onScroll, early);
     document.addEventListener("keydown", onKeyDown, early);
-    window.addEventListener("resize", forget);
+    window.addEventListener("resize", forget, { signal });
     return () => {
       window.clearTimeout(timer);
-      document.removeEventListener("selectionchange", onSelectionChange);
-      for (const type of pointerEvents) {
-        document.removeEventListener(type, onPointer, early);
-      }
-      document.removeEventListener("scroll", onScroll, early);
-      document.removeEventListener("keydown", onKeyDown, early);
-      window.removeEventListener("resize", forget);
+      listening.abort();
       forget();
     };
   }, [maxLength, forget]);

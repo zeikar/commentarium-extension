@@ -44,7 +44,7 @@ export interface Scene {
   columns: Box[]; // that a sidebar passes through while the page scrolls
   taken: Box[]; // by other crowds
   bounds: Box;
-  before?: Pose; // of the crowd placed before this one
+  before?: Pose; // of the crowd above this one
 }
 
 const HIDDEN_ENDS = 3; // px of other words that nobody would see underlined
@@ -98,18 +98,16 @@ interface How {
 
 /** One side of a sentence. The left one is looked at in a mirror. */
 class Place {
-  private readonly scene: Scene;
   private readonly isMirrored: boolean;
   private grounds?: Ground[];
 
   constructor(
     side: Side,
-    scene: Scene,
+    private readonly scene: Scene,
     private readonly columns: Box[],
     private readonly isAtEnd = false // of the paragraph, further down
   ) {
     this.isMirrored = side === "left";
-    this.scene = scene;
   }
 
   find(all: ShapeName[], { count = all.length, isSmall }: How = {}) {
@@ -208,8 +206,7 @@ export function isStillFree(
 
 /** Whether its stroke leaves the words where one of their lines ends. */
 function isJoined({ stroke }: Crew, sentence: Sentence): boolean {
-  if (!stroke) return true;
-  const { from, isMirrored } = stroke;
+  const { from, isMirrored } = stroke!; // a crew by a sentence has one
   const there = isMirrored ? mirrorSentence(sentence) : sentence;
   const x = isMirrored ? -from.x : from.x;
   return [...startsOf(there), ...endOf(there)].some(
@@ -249,12 +246,12 @@ function endOf({ after }: Sentence): Start[] {
 
 /** Where a "zz" may go up without covering a word. One snores for all. */
 export function snoreAt(
-  { pose, slots }: Crew,
+  { slots }: Crew,
   near: Surroundings,
   bounds: Box
 ): { slot: number; x: number; y: number } | undefined {
   for (let slot = slots.length - 1; slot >= 0; slot--) {
-    const { box, scale, fromLeft } = slots[slot];
+    const { box, pose, scale, fromLeft } = slots[slot];
     const { left, top, right, bottom } = box;
     const head = pose === "hang" ? top + 13 * scale : top;
     const aside = fromLeft ? right - 10 : left - 8;

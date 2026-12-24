@@ -1,3 +1,4 @@
+import { theWindow } from "./bars";
 import { shared, shift } from "./boxes";
 import type { BubblePlace } from "./bubblePlacement";
 import type { Box, BubbleContent, Point } from "./bubbleShape";
@@ -121,11 +122,9 @@ export class Spots {
     return [...this.spots.values()];
   }
 
-  change(id: string, change: Partial<Spot>): Spot {
-    const spot = { ...this.spots.get(id)!, ...change };
-    this.spots.set(id, spot);
+  change(id: string, change: Partial<Spot>): void {
+    this.spots.set(id, { ...this.spots.get(id)!, ...change });
     this.isChanged = true;
-    return spot;
   }
 
   /** The top left of a sentence or a ledge in the window. */
@@ -173,25 +172,14 @@ export class Spots {
   /** How the crowd above it holds on to its sentence. */
   poseAbove(spot: Spot) {
     const { y } = this.corner(spot);
-    let above: Spot | undefined;
-    let closest = -Infinity;
-    for (const other of this.all()) {
-      const { y: otherY } = this.corner(other);
-      if (!other.crew || otherY >= y || otherY <= closest) continue;
-      above = other;
-      closest = otherY;
-    }
-    return above?.crew?.pose;
+    const [above] = this.all()
+      .filter((other) => other.crew && this.corner(other).y < y)
+      .sort((a, b) => this.corner(b).y - this.corner(a).y);
+    return above?.crew?.slots[0].pose;
   }
 }
 
 /** The part of a frame that is in the window. */
 export function inSight({ view }: ScrollFrame): Box {
-  const { innerHeight, innerWidth } = window;
-  return shared(view, {
-    left: 0,
-    top: 0,
-    right: innerWidth,
-    bottom: innerHeight,
-  });
+  return shared(view, theWindow());
 }

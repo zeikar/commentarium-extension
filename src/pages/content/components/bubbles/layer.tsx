@@ -25,8 +25,14 @@ const PASS_REST_FACTOR = 20;
 const FLASH_MS = 2000;
 
 // Most pages never need them, so each is in a chunk of its own.
-const loadStage = () => import("./stage");
-const loadSelectionButton = () => import("./selectionButton");
+const loadStage = () => withVoice(import("./stage"));
+const loadSelectionButton = () => withVoice(import("./selectionButton"));
+
+/** Words are only laid out in the font that they are measured in. */
+async function withVoice<Module>(chunk: Promise<Module>): Promise<Module> {
+  const voice = import("./voice").then(({ voice }) => voice);
+  return (await Promise.all([chunk, voice]))[0];
+}
 
 /** Scrolls to a quoted sentence. False when it is not on the page. */
 export type FocusAnchor = (anchor: CommentAnchor) => boolean;

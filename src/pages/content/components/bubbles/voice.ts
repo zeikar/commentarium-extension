@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import font from "../../../../../public/voice.woff2?inline";
 
 /**
@@ -21,21 +20,6 @@ async function loadVoice(): Promise<void> {
 
 // At once, for the page can tell. With the first comment it would know that its
 // visitor wrote it (layer.tsx). They speak in another font if it can't be loaded.
-const voice = loadVoice().catch((e) => {
+export const voice = loadVoice().catch((e) => {
   if (__DEV__) console.log("[bubbles] no font", e);
 });
-
-/** Whether the words can be laid out now. */
-export function useVoice(): boolean {
-  const [isLoaded, setIsLoaded] = useState(false);
-  useEffect(() => {
-    let isMounted = true;
-    void voice.then(() => {
-      if (isMounted) setIsLoaded(true);
-    });
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-  return isLoaded;
-}

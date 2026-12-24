@@ -18,7 +18,6 @@ export interface Start {
 }
 
 interface Found extends Pick<Crew, "slots" | "seen"> {
-  pose: "stand" | "hang" | "lean";
   cost: number;
   start: Start;
   ground: number; // what they stand on, or the bar they hang from
@@ -28,7 +27,7 @@ export interface Ground {
   starts: Start[];
   walls: Walls;
   bounds: Box;
-  before?: Pose; // of the crowd placed before this one
+  before?: Pose; // of the crowd above this one
   isMirrored: boolean; // the marker goes to the left on the page
   isSmall?: boolean; // they may be smaller than they should be
 }
@@ -108,7 +107,6 @@ export class Search {
     if (ground > start.line.bottom && walls.at(bend)) return;
     this.offer({
       cost: cost + (x - start.x) * 0.3,
-      pose: "stand",
       slots: row.slots.map((slot) => ({
         ...slot,
         box: shift(slot.box, x, ground),
@@ -153,7 +151,6 @@ export class Search {
       if (this.ground.walls.at(stroke)) continue;
       this.offer({
         cost: cost + (x - start.x) * 0.3,
-        pose: "hang",
         slots: [{ shape, pose: "hang", scale, box }],
         // Its arms stick out, and it dangles.
         seen: [{ ...grow(box, 4, 0), bottom: box.bottom + 5 }],
@@ -168,7 +165,8 @@ export class Search {
     const [shape] = this.shapes;
     const { head, hips } = SHAPES[shape];
     const [top, bottom] = this.ground.isMirrored ? head : [-head[1], -head[0]];
-    const { right: edge } = this.ground.bounds;
+    const { walls, bounds } = this.ground;
+    const { right: edge } = bounds;
     const { line } = start;
     for (let scale = 1.5; scale > 0.99; scale -= 0.05) {
       const { width } = scaled(shape, "lean", scale);
@@ -195,10 +193,10 @@ export class Search {
           bottom: line.bottom,
         };
         const part = { ...box, top: box.top - 2 };
-        if (this.isTaken(part) || this.ground.walls.at(stroke)) continue;
+        if (!isInside(part, bounds) || walls.at(part) || walls.at(stroke))
+          continue;
         this.offer({
           cost,
-          pose: "lean",
           slots: [{ shape, pose: "lean", scale, box }],
           seen: [box],
           start,
@@ -229,11 +227,6 @@ export class Search {
     return x;
   }
 
-  private isTaken(part: Box): boolean {
-    const { walls, bounds } = this.ground;
-    return !isInside(part, bounds) || !!walls.at(part);
-  }
-
   private isWorse(cost: number): boolean {
     return !!this.best && cost >= this.best.cost;
   }
@@ -243,9 +236,9 @@ export class Search {
   }
 }
 
-function finish({ start, ground, ...crew }: Found, bounds: Box): Crew {
-  const { pose, slots, seen } = crew;
+function finish({ start, ground, slots, seen }: Found, bounds: Box): Crew {
   const [first] = slots;
+  const pose = first.pose as "stand" | "hang" | "lean";
   const middle = (first.box.left + first.box.right) / 2;
   const end = {
     stand: Math.max(...seen.map(({ right }) => right)) + 7,
@@ -253,7 +246,6 @@ function finish({ start, ground, ...crew }: Found, bounds: Box): Crew {
     lean: first.box.left + 3,
   }[pose];
   return {
-    pose,
     slots,
     seen,
     stroke: drawStroke(start, pose, ground, Math.min(end, bounds.right - 1)),

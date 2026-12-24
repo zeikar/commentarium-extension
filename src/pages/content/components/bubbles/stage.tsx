@@ -10,7 +10,6 @@ import type { Crowd } from "./groups";
 import Keeper from "./keeper";
 import { shadowRoot, undoZoom } from "./shadowHost";
 import { heard, type Spot } from "./spots";
-import { useVoice } from "./voice";
 
 export interface StageProps {
   crowds: Crowd[]; // a new list after every pass over the page
@@ -38,11 +37,8 @@ export default function Stage({
 }: StageProps) {
   const [{ spots, keeper }, setDrawn] = useState<Drawn>({ spots: [] });
   const director = useRef<Director>();
-  const hasVoice = useVoice();
 
   useEffect(() => {
-    // Its bubbles are measured in this font.
-    if (!hasVoice) return;
     director.current = new Director(shadowRoot, (spots, keeper) =>
       setDrawn({ spots, keeper })
     );
@@ -50,18 +46,18 @@ export default function Stage({
       director.current?.dispose();
       director.current = undefined;
     };
-  }, [hasVoice]);
+  }, []);
 
   useEffect(() => {
     if (!director.current) return;
     undoZoom();
     const { speech } = director.current;
     speech.quiet = quiet;
-    speech.setOpeners(crowds.slice(0, openCount).map(({ id }) => id));
+    speech.openers = crowds.slice(0, openCount).map(({ id }) => id);
     // With one the page would know that its visitor wrote the only comment.
     director.current.hasKeeper = commentCount > 0;
     director.current.update(crowds);
-  }, [hasVoice, crowds, commentCount, openCount, quiet]);
+  }, [crowds, commentCount, openCount, quiet]);
 
   useEffect(() => followPointer(shadowRoot), []);
   useEffect(letDragsThrough, []);

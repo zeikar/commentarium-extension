@@ -22,8 +22,9 @@ const NEXT_MS = 110; // from one who begins to the next
 /** Who speaks: what the reader asks for, and a few who begin by themselves. */
 export class Speech {
   quiet = false; // the setting. The keeper's buttons change it as well
+  // The first crowds as the server sorts them. Everyone else only answers.
+  openers: string[] = [];
 
-  private openers: string[] = [];
   private isEveryoneUp = false; // because the reader asked for all of them
   private readonly opened = new Set<string>(); // those that had their turn
   private readonly greeted = new Set<string>(); // comments of the reader's own
@@ -35,11 +36,6 @@ export class Speech {
     private readonly spots: Spots,
     private readonly bars: Bars
   ) {}
-
-  /** The first crowds as the server sorts them. Everyone else only answers. */
-  setOpeners(openers: string[]): void {
-    this.openers = openers;
-  }
 
   // ---- the keeper's two buttons ----
 
@@ -320,7 +316,7 @@ export class Speech {
     const words = wordsAndControls(near, sentence.at(-1));
     const bars = this.bars.inkIn(regionOf(spot), frame.element);
     return {
-      sizes: this.sizesOf(crowd.id, content, view.bottom - view.top),
+      sizes: this.sizesOf(content, view.bottom - view.top),
       head: headOf(crew.slots[speaker]),
       speaker,
       crew,
@@ -334,9 +330,8 @@ export class Speech {
     };
   }
 
-  private sizesOf(id: string, content: BubbleContent, maxHeight: number) {
-    const key =
-      "list" in content ? `${id} ${maxHeight}` : JSON.stringify(content);
+  private sizesOf(content: BubbleContent, maxHeight: number) {
+    const key = JSON.stringify([content, maxHeight]);
     let sizes = this.sizes.get(key);
     if (!sizes) {
       sizes = bubbleSizes(content, this.root, maxHeight);

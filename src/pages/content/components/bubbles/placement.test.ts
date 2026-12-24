@@ -33,7 +33,7 @@ describe("on any page", () => {
   it("most sentences get their creatures, in every pose", () => {
     const placed = crews.filter((crew) => crew !== null);
     expect(placed.length).toBeGreaterThan(PAGES.length * 0.9);
-    expect(new Set(placed.map(({ pose }) => pose))).toEqual(
+    expect(new Set(placed.map(({ slots }) => slots[0].pose))).toEqual(
       new Set(["stand", "hang", "lean"])
     );
     // Hardly anybody has to be small for that.

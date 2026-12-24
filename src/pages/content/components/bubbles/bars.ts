@@ -109,7 +109,7 @@ function* elementsIn(root: Element | ShadowRoot): Generator<Element> {
   }
 }
 
-function theWindow(): Box {
+export function theWindow(): Box {
   return new DOMRect(0, 0, window.innerWidth, window.innerHeight);
 }
 

@@ -10,7 +10,6 @@ import { followPointer } from "./gaze";
 import { isOnDark } from "./highlights";
 import { shadowRoot } from "./shadowHost";
 import { paperUnder } from "./survey";
-import { useVoice } from "./voice";
 
 const NOBODY = "nobody yet"; // instead of a comment's ID. It is an "egg"
 const SCALE = 1.1;
@@ -39,14 +38,12 @@ export default function SelectionButton({
   end,
   onClick,
 }: SelectionButtonProps) {
-  const hasVoice = useVoice();
   const [isHovered, setIsHovered] = useState(false);
   const { pose, left, top, bubble } = useMemo(
     () => placeAt(end.getBoundingClientRect()),
     [end]
   );
   useEffect(() => followPointer(shadowRoot), []);
-  if (!hasVoice) return null;
 
   const words = end.startContainer.parentElement!;
   const isLeft = bubble.left < 0;

@@ -12,6 +12,7 @@
   left: 0 !important;
   z-index: 2147483646 !important; // the panel is one higher
   display: block !important;
+  // Only what sets another one is in the way, as creatures and bubbles do.
   pointer-events: none !important;
 }
 
@@ -41,15 +42,11 @@ $voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold", system-ui,
   position: absolute;
   top: 0;
   left: 0;
-  pointer-events: none; // only creatures and bubbles are in the way
-}
-
-.scroll-frame {
-  overflow: clip;
 }
 
 // The page must not grow when a bubble pops up at its edge.
-.page {
+.page,
+.scroll-frame {
   overflow: clip;
 }
 
