@@ -4,7 +4,7 @@ import {
   signInWithCredential,
   signOut as firebaseSignOut,
 } from "firebase/auth/web-extension";
-import { auth } from "./firebase";
+import { auth, startAuth } from "./firebase";
 
 export const ALLOWED_ORIGIN = "https://commentarium.app";
 const TYPE_NAMESPACE = "commentarium.auth.";
@@ -77,6 +77,7 @@ chrome.runtime.onMessageExternal.addListener(
 );
 
 async function handle(type: string): Promise<AuthResponse> {
+  startAuth();
   await auth.authStateReady();
   switch (type) {
     case "commentarium.auth.signIn.anonymous":

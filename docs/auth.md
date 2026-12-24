@@ -6,6 +6,8 @@ For the design rationale that landed at this shape, see the two posts at the bot
 
 The broker entry point is [src/pages/background/auth.ts](../src/pages/background/auth.ts). It registers one `chrome.runtime.onMessageExternal` listener and dispatches by message `type`.
 
+The Firebase Auth object is created with the first auth message, not when the worker starts ([firebase.ts](../src/pages/background/firebase.ts)). Firebase then checks a stored sign-in, which sends the user's ID token to Google, and every page view starts the worker.
+
 ## Channel & sender gating
 
 The auth channel is **distinct** from the extension's internal messages (`toggle`, `commentarium.bubbles.get`) described in [architecture.md](architecture.md#messaging): different listener (`onMessageExternal` vs `onMessage`), different sender semantics, different security boundary.

@@ -15,6 +15,7 @@ vi.mock("./firebase", () => ({
     currentUser: null,
     authStateReady: vi.fn().mockResolvedValue(undefined),
   },
+  startAuth: vi.fn(),
 }));
 
 vi.mock("firebase/auth/web-extension", () => ({

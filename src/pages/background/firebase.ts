@@ -26,4 +26,12 @@ function readConfig() {
 }
 
 const app = initializeApp(readConfig());
-export const auth = getAuth(app);
+export let auth: ReturnType<typeof getAuth>;
+
+/**
+ * Not when the worker starts, which every page view makes it do: Firebase
+ * checks a stored sign-in at once, and that sends the user's ID token to Google.
+ */
+export function startAuth(): void {
+  auth ??= getAuth(app);
+}
