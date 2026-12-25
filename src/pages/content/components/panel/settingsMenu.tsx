@@ -8,6 +8,7 @@ import {
   setOnEverywhere,
   setOnSite,
 } from "../bubbles/settings";
+import Icon, { GEAR } from "./icon";
 import styles from "./settingsMenu.scss?inline";
 
 /**
@@ -52,7 +53,9 @@ function Menu({ settings }: { settings: BubbleSettings }) {
         aria-label="On-page comment settings"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-      />
+      >
+        <Icon path={GEAR} />
+      </button>
       {open && (
         <div ref={menu} className="commentarium-menu">
           <Toggle

@@ -36,6 +36,38 @@ export function clampRect(
   return { x, y, w, h };
 }
 
+/** The edges that can be dragged. The top one is the bar that moves the panel. */
+export const RESIZE_EDGES = ["w", "e", "s", "sw", "se"] as const;
+export type ResizeEdge = (typeof RESIZE_EDGES)[number];
+
+/** The rect after dragging one edge or corner; the opposite edges stay put. */
+export function resizeRect(
+  start: PanelRect,
+  edge: ResizeEdge,
+  dx: number,
+  dy: number,
+  viewportW: number,
+  viewportH: number,
+): PanelRect {
+  const { x, y } = start;
+  const right = x + start.w;
+  const fromLeft = edge.includes("w");
+  const sized = clampRect(
+    {
+      x,
+      y,
+      w: start.w + (fromLeft ? -dx : edge.includes("e") ? dx : 0),
+      h: start.h + (edge.includes("s") ? dy : 0),
+    },
+    viewportW,
+    viewportH,
+  );
+  // Larger than the room on that side, clampRect would move the fixed edge.
+  const w = Math.min(sized.w, fromLeft ? right : viewportW - x);
+  const h = Math.min(sized.h, viewportH - y);
+  return { x: fromLeft ? right - w : x, y, w, h };
+}
+
 /** Default right-edge dock position. */
 export function defaultRect(viewportW: number, viewportH: number): PanelRect {
   const w = Math.min(400, viewportW - 2 * MARGIN);

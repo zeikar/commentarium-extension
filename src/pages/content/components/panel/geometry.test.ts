@@ -9,6 +9,7 @@ import {
   rectToTransform,
   parseStoredRect,
   rectsEqual,
+  resizeRect,
   readStoredRect,
   writeRect,
   writeRectDebounced,
@@ -166,6 +167,32 @@ describe("readStoredRect", () => {
     await chrome.storage.local.set({ [STORAGE_KEY]: { x: "bad", y: 20, w: 300, h: 500 } });
     const result = await readStoredRect();
     expect(result).toBeNull();
+  });
+});
+
+describe("resizeRect", () => {
+  const start = { x: 200, y: 100, w: 400, h: 500 };
+  const resize = (edge: Parameters<typeof resizeRect>[1], dx: number, dy: number) =>
+    resizeRect(start, edge, dx, dy, 1200, 800);
+
+  it.each([
+    ["w", { x: 230, w: 370 }],
+    ["e", { w: 430 }],
+    ["s", { h: 540 }],
+    ["sw", { x: 230, w: 370, h: 540 }],
+    ["se", { w: 430, h: 540 }],
+  ] as const)("moves only the edges of %s", (edge, changed) => {
+    expect(resize(edge, 30, 40)).toEqual({ ...start, ...changed });
+  });
+
+  it("stops at the window's edges without moving the opposite ones", () => {
+    expect(resize("se", 5000, 5000)).toEqual({ ...start, w: 1000, h: 700 });
+    expect(resize("sw", -5000, 0)).toEqual({ ...start, x: 0, w: 600 });
+  });
+
+  it("stops at the smallest size without moving the opposite edges", () => {
+    expect(resize("se", -5000, -5000)).toEqual({ ...start, w: MIN_W, h: MIN_H });
+    expect(resize("w", 5000, 0)).toEqual({ ...start, x: 600 - MIN_W, w: MIN_W });
   });
 });
 

@@ -34,8 +34,9 @@ const IFrame: React.FC<IFrameProps> = ({ url, iframeRef }) => {
         className="commentarium-iframe-container"
         key={pageUrl}
         ref={iframeRef}
-        // anchors=1 says that this version has the bridge (../panel/bridge.ts).
-        src={"https://commentarium.app/comments?url=" + encodeURIComponent(pageUrl) + "&surface=extension&anchors=1"}
+        // anchors=1 says that this version has the bridge (../panel/bridge.ts),
+        // controls=right where its buttons lie over the web app's bar.
+        src={"https://commentarium.app/comments?url=" + encodeURIComponent(pageUrl) + "&surface=extension&anchors=1&controls=right"}
         // The host page's own policy could otherwise put its full URL in Referer.
         referrerPolicy="strict-origin"
         onLoad={onLoad}

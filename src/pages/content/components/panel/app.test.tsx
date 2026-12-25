@@ -481,7 +481,7 @@ describe("App drag/resize interaction", () => {
     (chrome.storage.local.set as unknown as Mock).mockClear();
 
     const handle = container.querySelector(
-      ".commentarium-drag-handle",
+      ".commentarium-drag-area",
     ) as HTMLElement;
 
     firePointer(handle, "pointerdown", 500, 500);
@@ -509,7 +509,7 @@ describe("App drag/resize interaction", () => {
     const { container, panel } = await mountOpened();
 
     const handle = container.querySelector(
-      ".commentarium-resize-handle",
+      ".commentarium-resize-sw",
     ) as HTMLElement;
     const startRight = SEED.x + SEED.w; // 420
     const startTop = SEED.y; // 100
@@ -530,5 +530,21 @@ describe("App drag/resize interaction", () => {
 
     firePointer(window, "pointerup", 100, 920);
     expect(panel).not.toHaveClass("dragging");
+  });
+
+  it("resizes by the edge that was grabbed, each time", async () => {
+    await chrome.storage.local.set({ [STORAGE_KEY]: SEED });
+    const { container, panel } = await mountOpened();
+    const drag = (edge: string, dx: number, dy: number) => {
+      const handle = container.querySelector(`.commentarium-resize-${edge}`)!;
+      firePointer(handle, "pointerdown", 0, 0);
+      firePointer(window, "pointermove", dx, dy);
+      firePointer(window, "pointerup", dx, dy);
+      return readGeom(panel);
+    };
+    expect(drag("e", 50, 50)).toEqual({ ...SEED, w: 370 });
+    expect(drag("w", 20, 50)).toEqual({ ...SEED, x: 120, w: 350 });
+    expect(drag("s", 50, 50)).toEqual({ ...SEED, x: 120, w: 350, h: 510 });
+    expect(drag("se", 10, 10)).toEqual({ ...SEED, x: 120, w: 360, h: 520 });
   });
 });

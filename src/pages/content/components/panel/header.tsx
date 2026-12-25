@@ -1,4 +1,5 @@
 import type { BubbleSettings } from "../bubbles/settings";
+import Icon, { CLOSE } from "./icon";
 import SettingsMenu from "./settingsMenu";
 
 interface HeaderProps {
@@ -16,25 +17,18 @@ export default function Header({
 }: HeaderProps) {
   return (
     <div className="commentarium-header">
+      {/* The bar itself is the web app's, in the iframe. This lies over the part
+          of it that has nothing to click. */}
       <div
-        className="commentarium-drag-handle"
+        className="commentarium-drag-area"
         onPointerDown={onDragPointerDown}
-        aria-hidden="true"
       />
-      <button className="commentarium-close-button" onClick={onClick}>
-        <svg
-          width="30px"
-          height="30px"
-          viewBox="0 0 20 20"
-          xmlns="http://www.w3.org/2000/svg"
-          fill="none"
-        >
-          <path
-            fill="#000000"
-            fillRule="evenodd"
-            d="M2.293 15.293a1 1 0 101.414 1.414l6-6a1 1 0 000-1.414l-6-6a1 1 0 00-1.414 1.414L7.586 10l-5.293 5.293zm8 0a1 1 0 101.414 1.414l6-6a1 1 0 000-1.414l-6-6a1 1 0 10-1.414 1.414L15.586 10l-5.293 5.293z"
-          />
-        </svg>
+      <button
+        className="commentarium-close-button"
+        aria-label="Close comments"
+        onClick={onClick}
+      >
+        <Icon path={CLOSE} />
       </button>
       {/* Only then: the page can still move the element it is in, and must
           not find a switch there on a visit without the panel. */}

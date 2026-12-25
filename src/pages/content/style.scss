@@ -11,7 +11,8 @@
 
   border-radius: 12.8px;
   background-color: #fff;
-  box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
+  // The outline is a shadow, because a border would take room from the iframe.
+  box-shadow: 0 0 0 2px #141210, 0 8px 24px rgba(0, 0, 0, 0.25);
 
   // Hidden while closed: restoring the saved position on load, or widening the
   // window, would otherwise show the closed panel sliding away. The delay lets
@@ -74,91 +75,137 @@
 }
 
 // Overlay band, NOT a flex child — it reserves no vertical space, so the iframe
-// fills the whole panel (compact). It is click-through except for its controls.
+// fills the whole panel (compact). It is as high as the web app's own bar under
+// it, and click-through except for its controls.
 .commentarium-header {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 36px;
+  height: 46px;
   z-index: 2147483647;
   pointer-events: none;
 }
 
-// Centered grip pill — the visible, grabbable drag affordance.
-.commentarium-drag-handle {
+// Over the logo and the address. The rest of the bar has "Sign in" or the
+// avatar, and then our own buttons.
+.commentarium-drag-area {
   position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 64px;
-  height: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: move;
+  inset: 0 150px 0 0; // enough for "Sign in" at Chrome's largest font size
+  cursor: grab;
+  touch-action: none; // or a finger would scroll the page instead
   pointer-events: auto;
 }
 
-.commentarium-drag-handle::before {
-  content: "";
-  width: 40px;
-  height: 5px;
-  border-radius: 3px;
-  background-color: rgba(0, 0, 0, 0.18);
-  transition: background-color 0.15s ease;
-}
-
-.commentarium-drag-handle:hover::before {
-  background-color: rgba(0, 0, 0, 0.34);
+.commentarium-drag-area:active {
+  cursor: grabbing;
 }
 
 .commentarium-close-button {
   position: absolute;
   z-index: 2147483647;
-  margin: 8px 0 0 8px;
-  // Left to Chrome or the page, both move the icon, onto the menu button.
+  top: 7px;
+  right: 8px;
+  left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  // Left to Chrome or the page, these move the icon, onto the menu button.
+  margin: 0;
   padding: 0;
   line-height: 0;
   pointer-events: auto;
 
   background-color: transparent;
   border: none;
+  border-radius: 8px;
   cursor: pointer;
   outline: none;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   // A page's own minimum for its buttons would lay this one over the menu's.
   min-width: 0;
   min-height: 0;
 }
 
+// The icon is in the page's DOM, where a rule for every svg or path would
+// recolor or hide it.
+.commentarium-view .commentarium-close-button svg {
+  display: block;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  stroke: #141210;
+
+  @media (forced-colors: active) {
+    stroke: ButtonText;
+  }
+}
+
+.commentarium-view .commentarium-close-button path {
+  fill: none;
+  stroke: inherit;
+  stroke-width: 2;
+}
+
+.commentarium-close-button:hover {
+  background-color: #ffe14d;
+}
+
+.commentarium-close-button:focus-visible {
+  outline: 2px solid #2f64ff;
+  outline-offset: -2px;
+}
+
+// As on any window: nothing to see but the pointer. They lie mostly outside,
+// so that they don't take clicks from the iframe or its scroll bar.
 .commentarium-resize-handle {
   position: absolute;
-  left: 0;
+  z-index: 2147483647;
+  touch-action: none;
+}
+
+.commentarium-resize-w,
+.commentarium-resize-e {
+  top: 0;
   bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.commentarium-resize-w {
+  left: -5px;
+}
+
+.commentarium-resize-e {
+  right: -6px;
+}
+
+.commentarium-resize-s {
+  left: 0;
+  right: 0;
+  // Further in than the others: moved down, the panel ends at the window's edge.
+  bottom: -5px;
+  height: 11px;
+  cursor: ns-resize;
+}
+
+.commentarium-resize-sw,
+.commentarium-resize-se {
+  bottom: -6px;
   width: 18px;
   height: 18px;
+}
+
+.commentarium-resize-sw {
+  left: -6px;
   cursor: nesw-resize;
-  z-index: 2147483647;
 }
 
-// Visible corner grip so the resize affordance is discoverable.
-.commentarium-resize-handle::after {
-  content: "";
-  position: absolute;
-  left: 4px;
-  bottom: 4px;
-  width: 7px;
-  height: 7px;
-  border-left: 2px solid rgba(0, 0, 0, 0.28);
-  border-bottom: 2px solid rgba(0, 0, 0, 0.28);
-  border-bottom-left-radius: 2px;
-  transition: border-color 0.15s ease;
-}
-
-.commentarium-resize-handle:hover::after {
-  border-color: rgba(0, 0, 0, 0.55);
+.commentarium-resize-se {
+  right: -6px;
+  cursor: nwse-resize;
 }
 
 // Quoted sentences on the page itself. Only colors: with a single underline
