@@ -11,10 +11,13 @@ import Header from "./header";
 import { usePointerDrag } from "./usePointerDrag";
 import {
   type PanelRect,
+  type ResizeEdge,
+  RESIZE_EDGES,
   clampRect,
   defaultRect,
   rectToTransform,
   rectsEqual,
+  resizeRect,
   readStoredRect,
   writeRect,
   writeRectDebounced,
@@ -210,6 +213,7 @@ export default function App() {
     },
   });
 
+  const resizeEdgeRef = useRef<ResizeEdge>("sw");
   const resizeDrag = usePointerDrag({
     onStart: () => {
       setDragging(true);
@@ -218,21 +222,16 @@ export default function App() {
     onMove: ({ dx, dy }) => {
       const start = dragStartRectRef.current;
       if (!start) return;
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const startRight = start.x + start.w;
-      // Clamp size for the current viewport, then anchor the right edge so
-      // clamping at min/max width never moves the right side.
-      const sized = clampRect(
-        { x: start.x, y: start.y, w: start.w - dx, h: start.h + dy },
-        vw,
-        vh
+      applyRect(
+        resizeRect(
+          start,
+          resizeEdgeRef.current,
+          dx,
+          dy,
+          window.innerWidth,
+          window.innerHeight
+        )
       );
-      const w = sized.w;
-      // Anchor the TOP edge: cap height to space below start.y so applyRect's
-      // internal clampRect cannot shift y upward. Only the bottom edge moves.
-      const h = Math.min(sized.h, vh - start.y);
-      applyRect({ x: startRight - w, y: start.y, w, h });
     },
     onEnd: () => {
       setDragging(false);
@@ -271,7 +270,16 @@ export default function App() {
           onDragPointerDown={headerDrag.onPointerDown}
         />
         {iframeRendered && <IFrame url={url} iframeRef={iframeRef} />}
-        <div className="commentarium-resize-handle" {...resizeDrag} />
+        {RESIZE_EDGES.map((edge) => (
+          <div
+            key={edge}
+            className={`commentarium-resize-handle commentarium-resize-${edge}`}
+            onPointerDown={(event) => {
+              resizeEdgeRef.current = edge;
+              resizeDrag.onPointerDown(event);
+            }}
+          />
+        ))}
       </div>
       <BubbleLayer
         pageUrl={pageUrl}

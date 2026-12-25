@@ -2,34 +2,30 @@
 // panel's header. What a page sets on that is inherited in here, hence
 // `all: initial`, which clears the browser's button styles too.
 
-// Three dots right of the close button. The web app keeps the top left 48px of
-// the iframe free and prints the page's address from there, so the dots stay
-// left of that line; the rest of the button lies unseen over the address.
+// Left of the close button, which has the same size (style.scss). The web app
+// keeps the 80px at the right end of its bar free for both.
 .commentarium-menu-button {
   all: initial;
   position: absolute;
-  top: 8px;
-  left: 38px;
-  width: 24px;
-  height: 30px;
+  top: 7px;
+  right: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   cursor: pointer;
 }
 
-.commentarium-menu-button::before {
-  content: "";
-  position: absolute;
-  top: 13px;
-  left: 2px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background-color: #000;
-  box-shadow: 0 -6px #000, 0 6px #000;
+.commentarium-menu-button:hover,
+.commentarium-menu-button[aria-expanded="true"] {
+  background-color: #ffe14d;
 }
 
 .commentarium-menu-button:focus-visible,
 .commentarium-toggle:focus-visible {
-  outline: 2px solid #4f46e5;
+  outline: 2px solid #2f64ff;
   outline-offset: -2px;
   border-radius: 8px;
 }
@@ -44,16 +40,15 @@
 .commentarium-menu {
   all: initial;
   position: absolute;
-  top: 42px;
-  left: 8px;
+  top: 44px;
+  right: 8px;
   box-sizing: border-box;
   // Inside the panel at any width; the labels wrap where it is too narrow.
   max-width: calc(100% - 16px);
   padding: 4px 0;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
+  border: 2px solid #141210;
+  border-radius: 14px;
   background-color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
 .commentarium-toggle {
@@ -65,8 +60,8 @@
   box-sizing: border-box;
   width: 100%;
   padding: 8px 12px;
-  font: 13px/18px system-ui, sans-serif;
-  color: #111827;
+  font: 14px/20px system-ui, sans-serif;
+  color: #141210;
   cursor: pointer;
   user-select: none; // or it is copied with all of the page
 }
@@ -89,7 +84,7 @@
 
 .commentarium-toggle[aria-checked="true"]::after {
   background: radial-gradient(circle at 23px 9px, #fff 6.5px, transparent 7px)
-    #4f46e5;
+    #2f64ff;
 }
 
 .commentarium-toggle:disabled::after {

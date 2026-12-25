@@ -38,7 +38,8 @@ The manifest is generated from [manifest.ts](../manifest.ts) by a vite plugin un
 [src/pages/content/components/panel/app.tsx](../src/pages/content/components/panel/app.tsx) renders:
 
 - A fixed-position container (`.commentarium-view`), docked to the right at first. The user can drag and resize it; [geometry.ts](../src/pages/content/components/panel/geometry.ts) keeps it on the screen and stores where it was. It slides in and out by its `transform`, and is `visibility: hidden` while closed, so that restoring its place or widening the window never shows it moving ([style.scss](../src/pages/content/style.scss)).
-- A header with the drag grip, the close button and the menu with the on/off switches.
+- A header without a look of its own: the close button, the menu with the on/off switches and an unseen area to drag the panel by, all laid over the bar that the web app draws at the top of the iframe. The two have to agree on its height (46px) and on the 80px at its right end ([comments-navbar.tsx](https://github.com/zeikar/commentarium/blob/main/src/app/comments/components/navbar/comments-navbar.tsx) in the web repo).
+- Unseen handles on all edges but the top one, to resize it.
 - The iframe (lazy-mounted when the panel opens for the first time).
 - The layer for what is on the page itself, see [On-page comments](#on-page-comments).
 
@@ -56,7 +57,7 @@ The worker can't do this: without the `tabs` permission `chrome.tabs.onUpdated` 
 
 [src/pages/content/components/iframe/index.tsx](../src/pages/content/components/iframe/index.tsx).
 
-- `src` = `https://commentarium.app/comments?url=<encodeURIComponent(pageUrl)>&surface=extension&anchors=1`. `anchors=1` tells the web app that this version takes part in the [bridge](#messaging).
+- `src` = `https://commentarium.app/comments?url=<encodeURIComponent(pageUrl)>&surface=extension&anchors=1&controls=right`. `anchors=1` tells the web app that this version takes part in the [bridge](#messaging), `controls=right` that its buttons lie at the right end of the web app's bar, which then stays free there.
 - `pageUrl` is the tab URL reduced by [pageUrl.ts](../src/pages/content/components/iframe/pageUrl.ts) to origin + path + the first `q`, `v`, `id` and `search` params. Other params, the hash and credentials can hold tokens, and the web app ignores them when it builds the page ID, so they are never sent. The kept params must cover `specialParams` in the web app's `src/common/lib/url/parser.ts`: when adding one there, release the extension first, or the panel shows a different page's comments.
 - `referrerPolicy="strict-origin"` keeps the full URL out of the `Referer` header even when the host page sets a lax policy such as `unsafe-url`.
 - `key={pageUrl}` forces React to unmount/remount the `<iframe>` element when the page changes. This is the cheapest way to guarantee a clean reload — `src=` reassignment can leave the old document loaded under some browser conditions, and history-state pollution becomes possible. (See commit `5932faf` "Optimize iframe URL reload performance" for the prior tradeoff.) Hash-only and dropped-param changes keep the loaded iframe, so a half-written comment survives them.
@@ -179,7 +180,7 @@ src/
 │           │   ├── index.tsx         # createRoot bootstrap (called via dynamic import)
 │           │   ├── app.tsx           # panel state, navigation, message listeners
 │           │   ├── bridge.ts         # postMessage to and from the iframe
-│           │   ├── header.tsx        # drag grip, close button, settingsMenu.tsx
+│           │   ├── header.tsx        # close button, settingsMenu.tsx, drag area
 │           │   └── geometry.ts       # where the panel is
 │           ├── iframe/
 │           │   ├── index.tsx         # iframe + loading wrapper

@@ -380,7 +380,11 @@ export function downToEyes(shape: ShapeName): number {
 const shapeNames = Object.keys(SHAPES) as ShapeName[];
 const colorNames = Object.keys(COLORS) as ColorName[];
 
-/** The one that speaks a comment. Everyone sees the same one. */
+/**
+ * The one that speaks a comment. Everyone sees the same one, in the panel too:
+ * the web app has a copy of this (src/app/_components/creatures/shapes.ts), so
+ * the names above have to stay in the same order in both.
+ */
 export function creatureFor(commentId: string): {
   shape: ShapeName;
   color: ColorName;

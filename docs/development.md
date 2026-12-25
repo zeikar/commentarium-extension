@@ -123,7 +123,7 @@ About 15 minutes, against production, before `npm version`. Deploy the web app f
 3. Resize and scroll: they stay with their sentences and cover no words.
 4. `github.com` (strict CSP, no full page loads) and an `http://` page show creatures too; post a comment if there is none. On GitHub, go to another page: they go, and an open panel follows.
 5. Open the worker's Network tab, then load pages. The article causes one `/api/bubbles?url=` request, a page without comments none. Only look there: a page that ever had a comment stays on the list.
-6. Click the keeper, then "Everywhere": the creatures go in a second open tab too. Turn them back on in the panel's three-dot menu.
+6. Click the keeper, then "Everywhere": the creatures go in a second open tab too. Turn them back on with the gear in the panel.
 7. Sign in with Google in the panel. Select a sentence on the article and click "Comment": the form shows the quote and the nearby text. Post it: your creature appears without a reload.
 8. Click the quote in the panel: the page scrolls to the sentence. Reload: your creature is still there.
 9. If you have three more Google accounts, report the comment from each and reload: its creature is gone. Otherwise delete it, with the same result. Delete your other test comments.
