@@ -32,7 +32,7 @@ Built on [chrome-extension-boilerplate-react-vite](https://github.com/Jonghakseo
    - Never change the page's own elements. Sentences are marked with CSS highlights, and [layer.tsx](src/pages/content/components/bubbles/layer.tsx) is the only one that writes them.
    - Give a page no direct sign that its visitor has just posted: no highlight, no message, no element that it can find and no movement of the others until the next load. That is a limit, not a guarantee.
    - A control that changes a setting is a `SeenButton`, so that no page can press it or trick the user into it.
-10. **What is sent, and when, is a promise.** The privacy policy (web repo), [public/welcome.html](public/welcome.html) and [console/README.md](console/README.md) say it to users; change them together with the code.
+10. **What is sent, and when, is a promise.** The privacy policy and the home page (`src/app/home.tsx`), both in the web repo, [public/welcome.html](public/welcome.html) and [console/README.md](console/README.md) say it to users; change them together with the code.
 
 ## Common pitfalls
 
