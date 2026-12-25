@@ -116,7 +116,7 @@ The tests can't see how anything looks, nor the real web app. For that, rebuild,
 
 ## Release checklist
 
-About 15 minutes, against production, before `npm version`. Deploy the web app first if it changed too. Put `VITE_EXTENSION_KEY` in `.env.local` (the deployed web app only talks to the production ID), run `npm run build` and load `dist/` in a new Chrome profile. You need an article with comments on a sentence, two of them on the same one, and one on the page as a whole. Change production data only by using the product.
+About 15 minutes, against production, before `npm version`. Deploy the web app first if it changed too. It has to answer to every parameter of the [iframe address](architecture.md#the-iframe-wrapper), and can't be rolled back to before it did: without `controls=right` our buttons lie over "Sign in". Put `VITE_EXTENSION_KEY` in `.env.local` (the deployed web app only talks to the production ID), run `npm run build` and load `dist/` in a new Chrome profile. You need an article with comments on a sentence, two of them on the same one, and one on the page as a whole. Change production data only by using the product.
 
 1. Loading `dist/` opens the welcome page. Its text is true for this version, and so are the privacy policy and the [store answers](../console/README.md#privacy-disclosures).
 2. On the article, creatures stand by the marked sentences, two by the one with two comments. One looks over an edge, and the keeper is at the bottom left. A click opens and closes a bubble.

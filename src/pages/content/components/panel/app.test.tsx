@@ -544,5 +544,7 @@ describe("App drag/resize interaction", () => {
     };
     expect(drag("e", 50, 50)).toEqual({ ...SEED, w: 370 });
     expect(drag("w", 20, 50)).toEqual({ ...SEED, x: 120, w: 350 });
+    expect(drag("s", 50, 50)).toEqual({ ...SEED, x: 120, w: 350, h: 510 });
+    expect(drag("se", 10, 10)).toEqual({ ...SEED, x: 120, w: 360, h: 520 });
   });
 });

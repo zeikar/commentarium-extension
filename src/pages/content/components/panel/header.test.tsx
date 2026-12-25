@@ -73,6 +73,14 @@ afterEach(() => {
   vi.mocked(isTrustedEvent).mockReset();
 });
 
+it("has a close button with an icon and a name", () => {
+  const { getByRole } = render(<HeaderWithSettings />);
+  const close = getByRole("button", { name: "Close comments" });
+  expect(close.querySelector("svg path")).toHaveAttribute("d");
+  fireEvent.click(close);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
 describe("the host page", () => {
   it("can neither read nor reach the switches", async () => {
     const container = await openMenu();

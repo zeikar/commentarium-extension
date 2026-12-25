@@ -10,7 +10,6 @@ export default function Icon({ path }: { path: string }) {
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
-      aria-hidden="true"
     >
       <path d={path} />
     </svg>

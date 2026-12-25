@@ -22,7 +22,6 @@ export default function Header({
       <div
         className="commentarium-drag-area"
         onPointerDown={onDragPointerDown}
-        aria-hidden="true"
       />
       <button
         className="commentarium-close-button"

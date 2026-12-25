@@ -91,8 +91,9 @@
 // avatar, and then our own buttons.
 .commentarium-drag-area {
   position: absolute;
-  inset: 0 140px 0 0;
+  inset: 0 150px 0 0; // enough for "Sign in" at Chrome's largest font size
   cursor: grab;
+  touch-action: none; // or a finger would scroll the page instead
   pointer-events: auto;
 }
 
@@ -105,6 +106,7 @@
   z-index: 2147483647;
   top: 7px;
   right: 8px;
+  left: auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -126,6 +128,27 @@
   min-height: 0;
 }
 
+// The icon is in the page's DOM, where a rule for every svg or path would
+// recolor or hide it.
+.commentarium-view .commentarium-close-button svg {
+  display: block;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  stroke: #141210;
+
+  @media (forced-colors: active) {
+    stroke: ButtonText;
+  }
+}
+
+.commentarium-view .commentarium-close-button path {
+  fill: none;
+  stroke: inherit;
+  stroke-width: 2;
+}
+
 .commentarium-close-button:hover {
   background-color: #ffe14d;
 }
@@ -140,6 +163,7 @@
 .commentarium-resize-handle {
   position: absolute;
   z-index: 2147483647;
+  touch-action: none;
 }
 
 .commentarium-resize-w,

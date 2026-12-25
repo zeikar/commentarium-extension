@@ -27,6 +27,19 @@ it("keeps the close button off the menu button on a page that widens buttons", (
   expect([minWidth, minHeight]).toEqual(["0px", "0px"]);
 });
 
+it("keeps the close icon visible on a page that restyles every icon", () => {
+  document.head.innerHTML = `<style>${css}</style>
+    <style>svg { display: none; stroke: none } path { stroke-width: 0 }</style>`;
+  document.body.innerHTML =
+    '<div class="commentarium-view"><button class="commentarium-close-button">' +
+    "<svg><path></path></svg></button></div>";
+  const icon = getComputedStyle(document.querySelector("svg")!);
+  const line = getComputedStyle(document.querySelector("path")!);
+  expect(icon.display).toBe("block");
+  expect(icon.getPropertyValue("stroke")).toBe("rgb(20, 18, 16)");
+  expect(line.getPropertyValue("stroke-width")).toBe("2");
+});
+
 it("leaves the marks out when the page is printed", () => {
   document.head.innerHTML = `<style>${css}</style>`;
   const rules = [...document.styleSheets[0].cssRules];
