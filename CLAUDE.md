@@ -52,7 +52,7 @@ Built on [chrome-extension-boilerplate-react-vite](https://github.com/Jonghakseo
 npm install
 npm run dev             # builds to dist/ in watch mode + reload server (load dist/ as unpacked)
 npm run build           # tsc --noEmit && vite build
-npm run build:release   # what the Web Store artifact must go through — scrubs VITE_EXTENSION_KEY
+npm run build:release   # what the Web Store artifact must go through — scrubs the dev-only env (VITE_EXTENSION_KEY, VITE_WEB_ORIGIN, VITE_AUTH_EMULATOR_URL)
 npm test                # vitest run
 ```
 

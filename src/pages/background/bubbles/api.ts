@@ -1,9 +1,11 @@
+import { WEB_ORIGIN } from "@pages/webOrigin";
+
 /**
  * The only requests this worker makes to the web app: two public GETs, sent
  * without cookies. The contract is docs/api.md ("Bubbles") in the web repo;
  * the types are copied from its src/common/types/api.d.ts.
  */
-const API = "https://commentarium.app/api/bubbles";
+const API = `${WEB_ORIGIN}/api/bubbles`;
 const TIMEOUT_MS = 10_000;
 
 const MAX_COMMENTS = 100;

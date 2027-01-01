@@ -3,7 +3,8 @@ import {
   readSettings,
 } from "@pages/content/components/bubbles/settings";
 import { toPageUrl } from "@pages/content/components/iframe/pageUrl";
-import { ALLOWED_ORIGIN, isIframeSurface } from "../auth";
+import { WEB_ORIGIN } from "@pages/webOrigin";
+import { isIframeSurface } from "../auth";
 import {
   type BubbleComment,
   type BubblesConfig,
@@ -151,7 +152,7 @@ function downloadPageList(old?: PageList): Promise<PageList> {
 // The page is the one the iframe shows, never one the message claims.
 chrome.runtime.onMessageExternal.addListener((rawMsg, sender) => {
   const msg = rawMsg as { type?: unknown; commentId?: unknown } | null;
-  if (sender.origin !== ALLOWED_ORIGIN) return;
+  if (sender.origin !== WEB_ORIGIN) return;
   if (msg?.type !== "commentarium.bubbles.posted") return;
   if (!sender.url || !isIframeSurface(sender.url)) return;
 

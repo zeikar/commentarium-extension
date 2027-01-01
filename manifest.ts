@@ -25,6 +25,8 @@ export type ManifestEnv = {
    * assigns the ID.
    */
   VITE_EXTENSION_KEY?: string;
+  /** Another web app for a dev build, such as http://localhost:3000. */
+  VITE_WEB_ORIGIN?: string;
 };
 
 const REQUIRED_KEYS: (keyof ManifestEnv)[] = [
@@ -49,6 +51,16 @@ export function buildManifest(
     );
   }
 
+  const webOrigin = env.VITE_WEB_ORIGIN || "https://commentarium.app";
+  // Everything compares it with the origin of a message, so "/" at the end
+  // would make the extension deaf without a word.
+  if (new URL(webOrigin).origin !== webOrigin) {
+    throw new Error(
+      `buildManifest: VITE_WEB_ORIGIN must be an origin only, like ` +
+        `http://localhost:3000, not ${webOrigin}`,
+    );
+  }
+
   // Dev builds get a "(DEV)" suffix so a developer running the unpacked
   // build alongside the Web Store install can tell them apart in
   // chrome://extensions and the toolbar tooltip. The toolbar badge
@@ -69,7 +81,7 @@ export function buildManifest(
     action: {},
     permissions: ["activeTab", "identity", "storage"],
     externally_connectable: {
-      matches: ["https://commentarium.app/*"],
+      matches: [`${webOrigin}/*`],
     },
     icons: {
       "32": "commentarium-logo-32.png",

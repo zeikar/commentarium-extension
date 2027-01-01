@@ -98,6 +98,8 @@ export default defineConfig(({ mode, command }) => {
       environment: "jsdom",
       globals: false,
       setupFiles: ["./test-utils/vitest.setup.ts"],
+      // The tests are about the real address, whatever .env.local says.
+      env: { VITE_WEB_ORIGIN: "", VITE_AUTH_EMULATOR_URL: "" },
       // All of them but idle callbacks. By a mistake of theirs the fake timers
       // can start those but not cancel them.
       fakeTimers: {

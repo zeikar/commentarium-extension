@@ -33,13 +33,13 @@ Node 22.22.2 or later is required (24.15+ and 26+ also work; see `engines.node` 
 2. Chrome → `chrome://extensions` → enable **Developer mode**.
 3. **Load unpacked** → select the `dist/` folder.
 4. Pin the extension to the toolbar (puzzle-piece menu).
-5. Click the icon on any page — the panel should slide in from the right with `commentarium.app/comments?url=…` loaded in the iframe.
+5. Click the icon on any page — the panel should slide in from the right with `commentarium.app/comments?url=…` loaded in the iframe (the local one if you [set that](#with-a-local-web-app)).
 
 A welcome page opens in a tab the first time.
 
 ## Working on on-page comments
 
-Any build, `npm run dev` included, talks to the real `commentarium.app`: the address is fixed in the code.
+Any build, `npm run dev` included, talks to the real `commentarium.app`, unless you [point it at a local web app](#with-a-local-web-app).
 
 The worker downloads the list of pages with comments only every 6 hours. To get a new one with the next page view, open the worker's console (`chrome://extensions` → "service worker") and run:
 
@@ -50,6 +50,30 @@ chrome.storage.local.remove("commentarium.bubbles.list")
 The server caches it as well, so a page can take about another hour to be on it.
 
 [page-hash.vectors.json](../src/pages/background/bubbles/page-hash.vectors.json) must stay identical to the file of the same name in the web repo (`src/backend/lib/bubbles/`). Both repos test against it that they give a page the same ID and hash; when they don't, its comments are not found. Change `pageId.ts` or `pageHash.ts` only together with the web app.
+
+## With a local web app
+
+To try a change in both repos together, or to post without touching production. Add to `.env.local` and rebuild:
+
+```bash
+VITE_WEB_ORIGIN=http://localhost:3000          # an origin only, no "/" at the end
+VITE_AUTH_EMULATOR_URL=http://localhost:9099   # only if the web app uses the emulators
+VITE_EXTENSION_KEY=...                         # see docs/auth.md
+```
+
+Without `VITE_EXTENSION_KEY`, start the web app with `NEXT_PUBLIC_COMMENTARIUM_EXTENSION_ID=<the ID at chrome://extensions>` instead. In the web repo, with the emulators:
+
+```bash
+npm run emulator
+FIREBASE_AUTH_EMULATOR_HOST=localhost:9099 FIRESTORE_EMULATOR_HOST=localhost:8080 npm run dev
+```
+
+- **Set both sides or neither.** A plain `npm run dev` of the web app uses the Firebase project in its `.env.local`, and the extension's sign-in has to come from the same one.
+- **Chrome asks once per site** whether it may reach your local network. Until you allow it, the iframe shows an error page.
+- **With the emulators, sign in anonymously.** They don't take the token that Google returns. Google sign-in needs the real Firebase project, and so does "Account Settings" in the iframe: the page it opens signs in with the web app's own Firebase client, which doesn't know the emulators.
+- After you change the address, reload the extension, and remove the stored page list as above: it is still the other server's.
+
+`npm run build:release` empties all three, so none of this can get into the store's zip.
 
 ## HMR — what reloads automatically vs. what doesn't
 
@@ -116,7 +140,7 @@ The tests can't see how anything looks, nor the real web app. For that, rebuild,
 
 ## Release checklist
 
-About 15 minutes, against production, before `npm version`. Deploy the web app first if it changed too. It has to answer to every parameter of the [iframe address](architecture.md#the-iframe-wrapper), and can't be rolled back to before it did: without `controls=right` our buttons lie over "Sign in", and without `compose=1` all of the comments page is squeezed into the speech bubble. Put `VITE_EXTENSION_KEY` in `.env.local` (the deployed web app only talks to the production ID), run `npm run build` and load `dist/` in a new Chrome profile. You need an article with comments on a sentence, two of them on the same one, and one on the page as a whole. Change production data only by using the product.
+About 15 minutes, against production, before `npm version`. Deploy the web app first if it changed too. It has to answer to every parameter of the [iframe address](architecture.md#the-iframe-wrapper), and can't be rolled back to before it did: without `controls=right` our buttons lie over "Sign in", and without `compose=1` all of the comments page is squeezed into the speech bubble. Put `VITE_EXTENSION_KEY` in `.env.local` (the deployed web app only talks to the production ID) and leave `VITE_WEB_ORIGIN` and `VITE_AUTH_EMULATOR_URL` empty, run `npm run build` and load `dist/` in a new Chrome profile. You need an article with comments on a sentence, two of them on the same one, and one on the page as a whole. Change production data only by using the product.
 
 1. Loading `dist/` opens the welcome page. Its text is true for this version, and so are the privacy policy and the [store answers](../console/README.md#privacy-disclosures).
 2. On the article, creatures stand by the marked sentences, two by the one with two comments. One looks over an edge, and the keeper is at the bottom left. A click opens and closes a bubble.
@@ -128,7 +152,7 @@ About 15 minutes, against production, before `npm version`. Deploy the web app f
 8. Click the quote in the panel: the page scrolls to the sentence. Reload: your creature is still there.
 9. If you have three more Google accounts, report the comment from each and reload: its creature is gone. Otherwise delete it, with the same result. Delete your other test comments.
 10. The worker's console shows no errors.
-11. `npm run build:release` exits 0, and `dist/manifest.json` has no `key`.
+11. `npm run build:release` exits 0, and `dist/manifest.json` has no `key` and only `https://commentarium.app/*` under `externally_connectable`.
 
 ## Releases
 
@@ -142,4 +166,4 @@ npm version patch   # bumps package.json, commits, tags vX.Y.Z, and (postversion
 
 The one remaining manual step is uploading that zip to the Chrome Web Store (no auto-publish; that would require storing CWS API credentials). Grab it from the GitHub Release assets or rebuild locally. The listing text, images and privacy answers live in [console/](../console/README.md); update the dashboard from there.
 
-`build:release` (not plain `build`) is what the Web Store artifact must go through — it scrubs `VITE_EXTENSION_KEY` via `cross-env` so a dev's `.env.local` cannot accidentally bake the unpacked-dev key into the released manifest.
+`build:release` (not plain `build`) is what the Web Store artifact must go through — it scrubs `VITE_EXTENSION_KEY`, `VITE_WEB_ORIGIN` and `VITE_AUTH_EMULATOR_URL` via `cross-env` so a dev's `.env.local` cannot accidentally bake the unpacked-dev key or a local address into the release.

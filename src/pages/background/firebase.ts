@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth/web-extension";
+import { connectAuthEmulator, getAuth } from "firebase/auth/web-extension";
 
 const REQUIRED = [
   "VITE_FIREBASE_API_KEY",
@@ -33,5 +33,12 @@ export let auth: ReturnType<typeof getAuth>;
  * checks a stored sign-in at once, and that sends the user's ID token to Google.
  */
 export function startAuth(): void {
-  auth ??= getAuth(app);
+  if (auth) return;
+  const opened = getAuth(app);
+  const emulator = import.meta.env.VITE_AUTH_EMULATOR_URL; // dev builds only
+  // Throws on a bad URL. Then there must be no auth, or the next message would
+  // use the real project.
+  if (emulator)
+    connectAuthEmulator(opened, emulator, { disableWarnings: true });
+  auth = opened;
 }

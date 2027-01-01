@@ -4,9 +4,9 @@ import {
   signInWithCredential,
   signOut as firebaseSignOut,
 } from "firebase/auth/web-extension";
+import { WEB_ORIGIN } from "@pages/webOrigin";
 import { auth, startAuth } from "./firebase";
 
-export const ALLOWED_ORIGIN = "https://commentarium.app";
 const TYPE_NAMESPACE = "commentarium.auth.";
 
 type AuthError = { code: string; message: string };
@@ -25,7 +25,7 @@ export function isIframeSurface(url: string | undefined): boolean {
     return false;
   }
   return (
-    parsed.origin === ALLOWED_ORIGIN &&
+    parsed.origin === WEB_ORIGIN &&
     parsed.pathname === "/comments" &&
     parsed.searchParams.get("surface") === "extension"
   );
@@ -39,9 +39,7 @@ function isHandoffSurface(url: string | undefined): boolean {
   } catch {
     return false;
   }
-  return (
-    parsed.origin === ALLOWED_ORIGIN && parsed.pathname === "/auth/handoff"
-  );
+  return parsed.origin === WEB_ORIGIN && parsed.pathname === "/auth/handoff";
 }
 
 function pathAllowedForType(type: string, url: string | undefined): boolean {
@@ -61,7 +59,7 @@ function asAuthError(err: unknown): AuthError {
 
 chrome.runtime.onMessageExternal.addListener(
   (rawMsg, sender, sendResponse): boolean => {
-    if (sender.origin !== ALLOWED_ORIGIN) return false;
+    if (sender.origin !== WEB_ORIGIN) return false;
     const msg = rawMsg as { type?: string } | null;
     const type = msg?.type;
     if (typeof type !== "string" || !type.startsWith(TYPE_NAMESPACE))

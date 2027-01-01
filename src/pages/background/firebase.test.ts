@@ -3,7 +3,7 @@ import {
   dispatchChromeMessage,
   dispatchExternalMessage,
 } from "../../../test-utils/vitest.setup";
-import { getAuth } from "firebase/auth/web-extension";
+import { connectAuthEmulator, getAuth } from "firebase/auth/web-extension";
 
 vi.mock("firebase/app", () => ({ initializeApp: vi.fn() }));
 vi.mock("firebase/auth/web-extension", () => ({
@@ -11,6 +11,7 @@ vi.mock("firebase/auth/web-extension", () => ({
     currentUser: null,
     authStateReady: async () => {},
   })),
+  connectAuthEmulator: vi.fn(),
 }));
 
 it("checks the account only when the web app asks for it, not on a page view", async () => {
@@ -31,4 +32,16 @@ it("checks the account only when the web app asks for it, not on a page view", a
   await dispatchExternalMessage(refresh);
   await dispatchExternalMessage(refresh);
   expect(getAuth).toHaveBeenCalledOnce();
+});
+
+it("never falls back to the real project when the emulator's URL is bad", async () => {
+  vi.stubEnv("VITE_AUTH_EMULATOR_URL", "localhost:9099");
+  vi.mocked(connectAuthEmulator).mockImplementation(() => {
+    throw new Error("auth/invalid-emulator-scheme");
+  });
+  vi.resetModules(); // one without an account yet
+  const firebase = await import("./firebase");
+  expect(firebase.startAuth).toThrow();
+  expect(firebase.startAuth).toThrow(); // the next message
+  expect(firebase.auth).toBeUndefined();
 });
