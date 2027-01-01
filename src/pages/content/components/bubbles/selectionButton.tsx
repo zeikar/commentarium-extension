@@ -11,9 +11,9 @@ import { isOnDark } from "./highlights";
 import { shadowRoot } from "./shadowHost";
 import { paperUnder } from "./survey";
 
-const NOBODY = "nobody yet"; // instead of a comment's ID. It is an "egg"
-const SCALE = 1.1;
-const EDGE = 4; // px, from the edges of the window
+export const NOBODY = "nobody yet"; // instead of a comment's ID. It is an "egg"
+export const SCALE = 1.1;
+export const EDGE = 4; // px, from the edges of the window
 const BUBBLE: BubbleSize = {
   kind: "voice",
   width: 92,
@@ -92,7 +92,7 @@ export default function SelectionButton({
 }
 
 /** Above the words only where there is no room below them. */
-function placeAt(end: Box) {
+export function standAt(end: Box) {
   const { shape } = creatureFor(NOBODY);
   const { innerHeight } = window;
   const { clientWidth } = document.documentElement;
@@ -104,12 +104,26 @@ function placeAt(end: Box) {
   const right = Math.min(end.right + 2, clientWidth - EDGE);
   const left = Math.max(EDGE, right - width);
   const top = pose === "hang" ? end.bottom + BELOW : end.top - height;
-  const hasRoom = left + width + APART + BUBBLE.width + EDGE < clientWidth;
+  // The end of a long selection can be out of sight.
+  const inSight = Math.max(EDGE, Math.min(top, innerHeight - height));
+  const box: Box = {
+    left,
+    top: inSight,
+    right: left + width,
+    bottom: inSight + height,
+  };
+  return { pose, box } as const;
+}
+
+function placeAt(end: Box) {
+  const { pose, box } = standAt(end);
+  const { clientWidth } = document.documentElement;
+  const width = box.right - box.left;
+  const hasRoom = box.right + APART + BUBBLE.width + EDGE < clientWidth;
   return {
     pose,
-    left,
-    // The end of a long selection can be out of sight.
-    top: Math.max(EDGE, Math.min(top, innerHeight - height)),
+    left: box.left,
+    top: box.top,
     bubble: {
       left: hasRoom ? width + APART : -APART - BUBBLE.width,
       top: pose === "hang" ? 14 : 2,

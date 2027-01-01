@@ -57,11 +57,13 @@ The worker can't do this: without the `tabs` permission `chrome.tabs.onUpdated` 
 
 [src/pages/content/components/iframe/index.tsx](../src/pages/content/components/iframe/index.tsx).
 
-- `src` = `https://commentarium.app/comments?url=<encodeURIComponent(pageUrl)>&surface=extension&anchors=1&controls=right`. `anchors=1` tells the web app that this version takes part in the [bridge](#messaging), `controls=right` that its buttons lie at the right end of the web app's bar, which then stays free there.
+- `src` = `https://commentarium.app/comments?url=<encodeURIComponent(pageUrl)>&surface=extension&anchors=1&controls=right` (`frameAddress()` in [pageUrl.ts](../src/pages/content/components/iframe/pageUrl.ts)). `anchors=1` tells the web app that this version takes part in the [bridge](#messaging), `controls=right` that its buttons lie at the right end of the web app's bar, which then stays free there.
 - `pageUrl` is the tab URL reduced by [pageUrl.ts](../src/pages/content/components/iframe/pageUrl.ts) to origin + path + the first `q`, `v`, `id` and `search` params. Other params, the hash and credentials can hold tokens, and the web app ignores them when it builds the page ID, so they are never sent. The kept params must cover `specialParams` in the web app's `src/common/lib/url/parser.ts`: when adding one there, release the extension first, or the panel shows a different page's comments.
 - `referrerPolicy="strict-origin"` keeps the full URL out of the `Referer` header even when the host page sets a lax policy such as `unsafe-url`.
 - `key={pageUrl}` forces React to unmount/remount the `<iframe>` element when the page changes. This is the cheapest way to guarantee a clean reload — `src=` reassignment can leave the old document loaded under some browser conditions, and history-state pollution becomes possible. (See commit `5932faf` "Optimize iframe URL reload performance" for the prior tradeoff.) Hash-only and dropped-param changes keep the loaded iframe, so a half-written comment survives them.
 - Local `loading` state shows a spinner ([loading.tsx](../src/pages/content/components/iframe/loading.tsx)) above the iframe until `onLoad` fires. The iframe itself is never hidden: it may have to take the keyboard focus before that. The spinner re-shows whenever `pageUrl` changes.
+
+The speech bubble for a [comment on a selected sentence](#commenting-on-a-selected-sentence) has an iframe of its own, with `compose=1` instead of `controls=right`: the web app then shows only the comment form.
 
 The iframe is **lazy-mounted**: `iframeRendered` is false on initial page load. The iframe doesn't exist until the user opens the panel for the first time after the page was loaded. This avoids a request to `commentarium.app` on every page navigation.
 
@@ -71,13 +73,13 @@ The iframe is **lazy-mounted**: `iframeRendered` is false on initial page load. 
 |---|---|---|
 | `toggle` `{ url }` | worker → content script, `chrome.tabs.sendMessage` | always, only the extension can send there |
 | `commentarium.bubbles.get` `{ url }` | content script → worker, `chrome.runtime.sendMessage` | `sender.id` is the extension's own. The answer is `hit` with comments, `miss`, `off` or `error` |
-| `commentarium.bubbles.posted` `{ commentId }` | iframe → worker, `onMessageExternal` | `sender.origin` is the web app and `sender.url` the panel's iframe. The page is taken from that URL, never from the message |
+| `commentarium.bubbles.posted` `{ commentId }` | iframe → worker, `onMessageExternal` | `sender.origin` is the web app and `sender.url` one of our iframes. The page is taken from that URL, never from the message |
 | `commentarium.bubbles.posted` `{ pageUrl, comment }` | worker → content script, `chrome.tabs.sendMessage` | the tab still shows that page, with on-page comments on |
 | `commentarium.auth.*` | web app → worker, `onMessageExternal` | see [auth.md](auth.md#channel--sender-gating) |
-| `commentarium.frame.ready`, `commentarium.frame.focusAnchor` `{ anchor }` | iframe → page, `postMessage` | `isTrusted`, the web app's origin, and `source` is our own iframe |
+| `commentarium.frame.ready`, `commentarium.frame.focusAnchor` `{ anchor }` | iframe → page, `postMessage` | `isTrusted`, the web app's origin, and `source` is our own iframe. The one in the speech bubble only sends `ready` |
 | `commentarium.host.compose` `{ anchor }`, `commentarium.host.anchorMissing` | page → iframe, `postMessage` | the web app checks origin, source and shape, and posts nothing without the user |
 
-The two `postMessage` rows are the bridge ([panel/bridge.ts](../src/pages/content/components/panel/bridge.ts)): `compose` puts a selected sentence into the comment form, as soon as the iframe is `ready`; `focusAnchor` scrolls to a quote that was clicked in the panel. The web app's side is described in `docs/frontend.md` ("Quotes and the host bridge") of its repo.
+The two `postMessage` rows are the bridge ([panel/bridge.ts](../src/pages/content/components/panel/bridge.ts)): `compose` puts a selected sentence into the comment form, in the panel or in the speech bubble, as soon as the iframe is `ready`; `focusAnchor` scrolls to a quote that was clicked in the panel. The web app's side is described in `docs/frontend.md` ("Quotes and the host bridge") of its repo.
 
 **The page's own scripts can read and forge everything on the bridge.** So it carries nothing private, and above all not that the user has posted a comment: a page would learn which comment its visitor wrote. "Posted" travels only over the extension's own channel.
 
@@ -96,7 +98,7 @@ The server must not learn which pages people visit. So the worker downloads a li
 - **A page stays on it for good**, also when its comments were deleted or hidden. A page that has just got its first comment is missing from it for some hours.
 - **The comments** (at most 100, cut at 280 characters; the panel has the rest) are asked for once per page view, and again when on-page comments are switched back on, but never before the tab is visible. Whatever changes after that shows on the next load, also when a comment is hidden after reports or the server switches everything off.
 - **The server's `config`** comes with the list and with the comments: how many speak by themselves, how many comments on the whole page get a creature, whether a selection can be commented on (`selectionEnabled`), and whether comments are shown on pages at all (`enabled`). `enabled: false` is the kill switch, see `docs/development.md` in the web repo. Until its next list download, an install still asks about listed pages and gets nothing back.
-- **After a comment was posted in the panel**, and on-page comments are on for that site, the worker reads the page's comments once more, whether the page is on the list or not, and sends the new one to the tab. A reply doesn't count.
+- **After a comment was posted**, in the panel or in the speech bubble, and on-page comments are on for that site, the worker reads the page's comments once more, whether the page is on the list or not, and sends the new one to the tab. A reply doesn't count.
 
 The content script never fetches. Its requests would come from the page's origin and fall under the page's CSP.
 
@@ -109,7 +111,15 @@ A quote is stored as its text, up to 32 characters on either side, and the posit
 
 There is no approximate match. When the sentence has been edited or is gone, the comment has no creature and can only be read in the panel. Comments that resolve to the same range share a sentence, and one marker.
 
-The page's text is read only when there is a quote to look for: on a page with quoted comments, again after the page has changed (never more than 5% of the time), after a selection of 3 to 300 characters, and after a click on a quote in the panel. To place the creatures only the position of the text is measured. A page without comments is not even watched for changes while the panel is closed.
+The page's text is read only when there is a quote to look for: on a page with quoted comments, again after the page has changed (never more than 5% of the time), after a selection of 3 to 300 characters, and after a click on a quote in the panel. To place the creatures only the position of the text is measured. A page without comments is not even watched for changes until the panel or the form in the speech bubble is opened.
+
+### Commenting on a selected sentence
+
+Whoever selects 3 to 300 characters is asked for a comment by a creature without a color ([selectionButton.tsx](../src/pages/content/components/bubbles/selectionButton.tsx)). Clicked, its bubble grows, and the comment is written in there ([composer.tsx](../src/pages/content/components/bubbles/composer.tsx)). While the panel is open, the quote goes to the form in the panel instead.
+
+- **The form is the web app's, in an iframe.** The page gets every key that is pressed in a field of ours, also in a closed shadow root. Signing in and posting work as in the panel, and the worker sends the new comment to the tab in the same way.
+- **Only the reader closes it**, with its close button, which also drops the draft. Otherwise it goes only when on-page comments are switched off. A new address does not close it, for some sites change theirs while the reader scrolls: the draft stays with the page it was begun on. After posting it says so and stays: a page would notice a bubble that closes without a click, and learn that its visitor wrote the new comment.
+- **It stays where it was opened** in the window while the page scrolls, so that a draft is never out of sight. Nobody asks about another selection meanwhile, unless the panel is open. The panel lies over it, so it moves to the side of that.
 
 ### On someone else's page
 
@@ -118,7 +128,7 @@ The page's text is read only when there is a quote to look for: on a page with q
 - **They scroll with the page without a script**, in boxes that lie over the parts of the page that scroll. Moving them in a scroll event would always be a frame late.
 - **A page can't switch anything.** Every setting that outlasts the page view needs a real click on something that has been in full sight, and not shrunk, for half a second (`SeenButton`); otherwise the browser asks. The panel's menu exists only while the panel is open.
 - **We stay out of what is copied from the page, and out of the site's figures.** Select all takes only the words of a bubble that is in use, not the others. And bubbles begin as a speck, because Chrome would otherwise count them in its loading time.
-- **We give a page no direct sign that its visitor has just posted.** It can read the highlights, measure its own layout, search for text and look up what is under a point. So until the next load a new comment gets no highlight and joins nobody, no one else moves for it, and its elements are `inert`; `director.ts` handles clicks on it by their coordinates. The creatures' chunk is loaded with the panel, not with the first comment. `posted.test.tsx` holds all that. It is a limit, not a guarantee: a new comment makes us measure everyone's place again, and a page that provokes and watches for that can work out what has happened. It could learn as much from the public API, by looking for new comments while the panel is open.
+- **We give a page no direct sign that its visitor has just posted.** It can read the highlights, measure its own layout, search for text and look up what is under a point. So until the next load a new comment gets no highlight and joins nobody, no one else moves for it, and its elements are `inert`; `director.ts` handles clicks on it by their coordinates. The creatures' chunk is loaded with the form, in the panel or in the bubble, not with the first comment. `posted.test.tsx` holds all that. It is a limit, not a guarantee: a new comment makes us measure everyone's place again, and a page that provokes and watches for that can work out what has happened. It could learn as much from the public API, by looking for new comments while the panel or the form is open.
 
 What a page can do: see that the extension is there, whether the panel is open and which sentences are marked, and remove or cover our elements. The panel's header is in the page's DOM, so a script can also close the panel or drag it, and where it was dragged to is stored.
 
@@ -126,7 +136,7 @@ Accepted: with the panel open, the reader's own creature often finds only a narr
 
 ### Settings
 
-"Off on this site", "off everywhere", "quiet" and whether the keeper has introduced itself are in `chrome.storage.local`, and every open tab follows a change at once. Until they have been read they count as off, because an address that was sent can't be taken back. A tab that was open while Chrome updated the extension can't save them any more; whoever tries is told to reload the page. "Quiet" only puts the creatures to sleep: addresses of listed pages are still sent.
+"Off on this site", "off everywhere", "quiet", "no comment button on selected text" and whether the keeper has introduced itself are in `chrome.storage.local`, and every open tab follows a change at once. Until they have been read they count as off, because an address that was sent can't be taken back. A tab that was open while Chrome updated the extension can't save them any more; whoever tries is told to reload the page. "Quiet" only puts the creatures to sleep: addresses of listed pages are still sent. The comment button has its switch in the panel's menu, for all sites at once; without it a sentence can't be quoted.
 
 ## The welcome page
 

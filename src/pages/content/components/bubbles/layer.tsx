@@ -18,7 +18,11 @@ import {
   type PageComment,
   usePageBubbles,
 } from "./usePageBubbles";
-import { OWN_ROOTS, useSelectedQuote } from "./useSelectedQuote";
+import {
+  OWN_ROOTS,
+  type SelectedQuote,
+  useSelectedQuote,
+} from "./useSelectedQuote";
 
 const PASS_DELAY_MS = 1000;
 // A pass over a very long page blocks it for a while. On one that never rests
@@ -29,6 +33,7 @@ const FLASH_MS = 2000;
 // Most pages never need them, so each is in a chunk of its own.
 const loadStage = () => withVoice(import("./stage"));
 const loadSelectionButton = () => withVoice(import("./selectionButton"));
+const loadComposer = () => withVoice(import("./composer"));
 
 /** Words are only laid out in the font that they are measured in. */
 async function withVoice<Module>(chunk: Promise<Module>): Promise<Module> {
@@ -44,6 +49,7 @@ interface BubbleLayerProps {
   on: boolean; // the settings, for this site
   quiet: boolean; // nobody speaks without being asked
   introduced: boolean; // the keeper has said what this is, on some page
+  selectionOff: boolean; // nobody asks for a comment on selected text
   panel?: Box; // where it is, while it is open
   onOpenPanel: (anchor?: CommentAnchor) => void;
   focusRef: React.Ref<FocusAnchor>;
@@ -59,6 +65,7 @@ export default function BubbleLayer({
   on,
   quiet,
   introduced,
+  selectionOff,
   panel,
   onOpenPanel,
   focusRef,
@@ -66,18 +73,30 @@ export default function BubbleLayer({
 }: BubbleLayerProps) {
   const { comments, config, addPosted } = usePageBubbles(pageUrl, on);
   const crowds = useCrowds(comments, config?.cornerCount ?? 0);
+  // What the reader is writing about, without the panel.
+  const [draft, setDraft] = useState<(SelectedQuote & { on: string }) | null>(
+    null
+  );
+  if (draft && !on) setDraft(null);
   // The page can tell when there is a stage. So one comes not with the first
-  // comment that its visitor writes, but with the panel, and then it stays.
+  // comment that its visitor writes, but with the form for it, and then it stays.
   const [openedOn, setOpenedOn] = useState("");
-  if (panel && openedOn !== pageUrl) setOpenedOn(pageUrl);
+  if ((panel || draft?.on === pageUrl) && openedOn !== pageUrl) {
+    setOpenedOn(pageUrl);
+  }
   const Stage = useLazy(
     loadStage,
     on && (comments.length > 0 || openedOn === pageUrl)
   );
   const [quote, forgetQuote] = useSelectedQuote(
-    config?.selectionEnabled ? config.quoteMaxLength : 0
+    // What is copied into a draft is no quote. The panel has a form of its own.
+    config?.selectionEnabled && !selectionOff && (!draft || panel)
+      ? config.quoteMaxLength
+      : 0
   );
   const SelectionButton = useLazy(loadSelectionButton, quote !== null);
+  // Early, so that the one who asks is not gone for a moment.
+  const Composer = useLazy(loadComposer, quote !== null || draft !== null);
   // Stays for a moment when everything else here has gone.
   const [farewell, setFarewell] = useState<ReactNode>(null);
   useEffect(() => {
@@ -107,8 +126,21 @@ export default function BubbleLayer({
           end={quote.end}
           onClick={() => {
             forgetQuote();
-            onOpenPanel(quote.anchor);
+            // An open panel has a form already, and maybe a draft in it.
+            if (panel) onOpenPanel(quote.anchor);
+            else setDraft({ ...quote, on: pageUrl });
           }}
+        />
+      )}
+      {Composer && draft && (
+        <Composer
+          // Not the page's address now: some sites change that while the reader
+          // scrolls, and the draft must not be lost, nor end up elsewhere.
+          pageUrl={draft.on}
+          anchor={draft.anchor}
+          end={draft.end}
+          panel={panel}
+          onClose={() => setDraft(null)}
         />
       )}
       {farewell}

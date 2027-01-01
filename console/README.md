@@ -14,14 +14,14 @@ Comment on any web page, and see what others wrote, on the page itself.
 Small creatures stand by the sentences people commented on. A couple of them speak up when you get there. The others sleep until you click them.
 
 • Click a creature to read its comment
-• Select a sentence to comment on it. Your own creature then stands there, for everyone who has Commentarium
+• Select a sentence and write your comment right there. Your own creature then stands there, for everyone who has Commentarium
 • Click the Commentarium icon to open the panel, with all comments, replies, votes and a rating for the page
 • Sign in with Google, or join anonymously in one click
 • Works on news, docs, videos and blogs
 
-Too much company? Click the pink creature in the bottom left corner. It sends everyone to sleep, or hides them on one site or everywhere.
+Too much company? Click the pink creature in the bottom left corner. It sends everyone to sleep, or hides them on one site or everywhere. The gear in the panel turns off only the one that offers to comment on selected text.
 
-What is sent: when you open a page that people have commented on, its address goes to commentarium.app by itself, so that the comments can appear. The extension finds out on your device which pages those are, from a list it downloads. The address of any other page is only sent while the panel is open. Where you hide the creatures, no address is sent by itself.
+What is sent: when you open a page that people have commented on, its address goes to commentarium.app by itself, so that the comments can appear. The extension finds out on your device which pages those are, from a list it downloads. The address of any other page is only sent while the panel is open, or when you click “Comment” on text you selected. Where you hide the creatures, no address is sent by itself.
 
 Credits for the screenshots: photos by Agelaia (CC BY 4.0) and H. Osadnik (CC BY-SA 3.0), text from Wikipedia (CC BY-SA 4.0), films by the Blender Foundation (CC BY).
 ```
@@ -108,7 +108,7 @@ Read and write comments and ratings about the web page you are on, on the page i
 | Personally identifiable information | Name, email address and basic profile from Google, when the user signs in with it. |
 | Authentication information | The sign-in token, when the user signs in with Google or joins anonymously. It is only used to sign them in to Commentarium. |
 | Location | The IP address, which the dashboard counts as location. The server sees it with every request, and the privacy policy names it. The extension never asks for the device's position. |
-| Web history | The address of a page, reduced to what [identifies the page](../docs/architecture.md#the-iframe-wrapper). It is sent **without any action of the user** when they open a page that is on the downloaded list of pages that have received comments, and on-page comments are on; a page stays on that list even if its comments were later deleted or hidden. It is also sent when the user opens the panel or moves to another page while it is open, once more after they post a comment while on-page comments are on, and again when they turn on-page comments back on while a listed page is open. |
+| Web history | The address of a page, reduced to what [identifies the page](../docs/architecture.md#the-iframe-wrapper). It is sent **without any action of the user** when they open a page that is on the downloaded list of pages that have received comments, and on-page comments are on; a page stays on that list even if its comments were later deleted or hidden. It is also sent when the user opens the panel or moves to another page while it is open, when they click “Comment” on text they selected, once more after they post a comment while on-page comments are on, and again when they turn on-page comments back on while a listed page is open. |
 | Website content | A sentence the user chooses to quote in a comment, up to 32 visible characters before and after it, and where it is on the page. The comment form shows the text before it is posted, and the user can remove the nearby text or all of it. |
 
 **Certifications**: all three. Data is not sold, not used for anything but the single purpose, and not used to judge creditworthiness.

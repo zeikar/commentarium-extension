@@ -154,10 +154,10 @@ describe("App on-page comment settings", () => {
       [...menu.querySelectorAll("[role=switch]")].map((toggle) =>
         toggle.getAttribute("aria-checked"),
       );
-    expect(states()).toEqual(["false", "false"]);
+    expect(states()).toEqual(["false", "false", "false"]);
 
     await act(() => save(false));
-    expect(states()).toEqual(["true", "true"]);
+    expect(states()).toEqual(["true", "true", "true"]);
 
     fireEvent.click(container.querySelector(".commentarium-close-button")!);
     expect(menu.childElementCount).toBe(0);

@@ -4,13 +4,16 @@ import { buildTextIndex } from "./anchor";
 import {
   button,
   click,
+  creatures,
   fakeLayout,
   openPage,
   removePage,
   scrollTo,
+  select,
+  settle,
   wait,
 } from "./fakePage";
-import { setOnEverywhere } from "./settings";
+import { setOnEverywhere, setOnSelection } from "./settings";
 import { shadowRoot } from "./shadowHost";
 
 // Real, but countable.
@@ -27,28 +30,6 @@ afterEach(removePage);
 const NAME = "Comment on the selected text";
 const asker = () => button(NAME);
 
-/** Selects a text of the page, as a script or the keyboard would. */
-async function select(text: string) {
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) {
-    const node = walker.currentNode as Text;
-    const start = node.data.indexOf(text);
-    if (start === -1) continue;
-    document
-      .getSelection()!
-      .setBaseAndExtent(node, start, node, start + text.length);
-    return settle();
-  }
-  throw new Error(`no "${text}"`);
-}
-
-async function settle() {
-  fireEvent(document, new Event("selectionchange"));
-  await wait(300);
-  await act(() => vi.dynamicImportSettled());
-  await wait(0);
-}
-
 const NO_COMMENTS = { comments: {}, html: "<p>It rains today.</p>" };
 
 describe("the button", () => {
@@ -60,8 +41,9 @@ describe("the button", () => {
     expect(asker().textContent).toContain("Comment");
   });
 
-  it("appears on a page without comments, and opens the panel there", async () => {
-    const { onOpenPanel } = await openPage(NO_COMMENTS);
+  it("appears on a page without comments, and gives an open panel the quote", async () => {
+    const { onOpenPanel, update } = await openPage(NO_COMMENTS);
+    update({ panel: new DOMRect(600, 16, 400, 700) });
     await select(" rains ");
     vi.mocked(chrome.runtime.sendMessage).mockClear();
     await click(asker());
@@ -73,6 +55,7 @@ describe("the button", () => {
       path: "body>p:1",
     });
     expect(asker()).toBeUndefined();
+    expect(shadowRoot.querySelector("iframe")).toBeNull();
     // The panel's iframe does the rest.
     expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
   });
@@ -146,6 +129,22 @@ describe("the button is not there", () => {
     expect(asker()).toBeUndefined();
     await select("today");
     expect(asker()).toBeUndefined();
+  });
+
+  it("when only this is switched off, and the others stay", async () => {
+    await openPage();
+    await select("Two.");
+    expect(asker()).toBeInTheDocument();
+    await act(() => setOnSelection(false));
+    await wait(0);
+    expect(asker()).toBeUndefined();
+    await select("One.");
+    expect(asker()).toBeUndefined();
+    expect(creatures()).not.toHaveLength(0);
+
+    await act(() => setOnSelection(true));
+    await select("Two.");
+    expect(asker()).toBeInTheDocument();
   });
 
   it("while the reader is still selecting", async () => {

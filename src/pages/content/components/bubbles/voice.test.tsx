@@ -9,6 +9,7 @@ const layer = (isPanelOpen: boolean) => (
     on
     quiet={false}
     introduced
+    selectionOff={false}
     panel={isPanelOpen ? new DOMRect(600, 16, 400, 700) : undefined}
     onOpenPanel={() => {}}
     focusRef={createRef()}

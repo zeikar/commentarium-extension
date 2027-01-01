@@ -88,7 +88,7 @@ Chrome extensions don't load content scripts as ES modules. The workaround is in
 import("./components/panel");  // dynamic import — bundled into a single chunk
 ```
 
-Every dynamic import is a chunk of its own, so the ones inside the panel are for what most pages never need: the creatures (`import("./stage")` in [bubbles/layer.tsx](../src/pages/content/components/bubbles/layer.tsx)) are only loaded on a page with comments, or with the panel, so that the page can't tell from it when its visitor writes the first one, and the one that offers to comment on a selected sentence (`import("./selectionButton")`) at the first such selection. `utils/plugins/custom-dynamic-import.ts` keeps Vite's helper for such imports out of the entry, which would get an `export` from it and not run at all.
+Every dynamic import is a chunk of its own, so the ones inside the panel are for what most pages never need: the creatures (`import("./stage")` in [bubbles/layer.tsx](../src/pages/content/components/bubbles/layer.tsx)) are only loaded on a page with comments, or with the panel, or the form in the speech bubble, so that the page can't tell from it when its visitor writes the first one. The ones that offer to comment on a selected sentence and hold the form for it (`import("./selectionButton")`, `import("./composer")`) come with the first such selection. `utils/plugins/custom-dynamic-import.ts` keeps Vite's helper for such imports out of the entry, which would get an `export` from it and not run at all.
 
 ### CSS cache invalidation
 
@@ -116,7 +116,7 @@ The tests can't see how anything looks, nor the real web app. For that, rebuild,
 
 ## Release checklist
 
-About 15 minutes, against production, before `npm version`. Deploy the web app first if it changed too. It has to answer to every parameter of the [iframe address](architecture.md#the-iframe-wrapper), and can't be rolled back to before it did: without `controls=right` our buttons lie over "Sign in". Put `VITE_EXTENSION_KEY` in `.env.local` (the deployed web app only talks to the production ID), run `npm run build` and load `dist/` in a new Chrome profile. You need an article with comments on a sentence, two of them on the same one, and one on the page as a whole. Change production data only by using the product.
+About 15 minutes, against production, before `npm version`. Deploy the web app first if it changed too. It has to answer to every parameter of the [iframe address](architecture.md#the-iframe-wrapper), and can't be rolled back to before it did: without `controls=right` our buttons lie over "Sign in", and without `compose=1` all of the comments page is squeezed into the speech bubble. Put `VITE_EXTENSION_KEY` in `.env.local` (the deployed web app only talks to the production ID), run `npm run build` and load `dist/` in a new Chrome profile. You need an article with comments on a sentence, two of them on the same one, and one on the page as a whole. Change production data only by using the product.
 
 1. Loading `dist/` opens the welcome page. Its text is true for this version, and so are the privacy policy and the [store answers](../console/README.md#privacy-disclosures).
 2. On the article, creatures stand by the marked sentences, two by the one with two comments. One looks over an edge, and the keeper is at the bottom left. A click opens and closes a bubble.
@@ -124,7 +124,7 @@ About 15 minutes, against production, before `npm version`. Deploy the web app f
 4. `github.com` (strict CSP, no full page loads) and an `http://` page show creatures too; post a comment if there is none. On GitHub, go to another page: they go, and an open panel follows.
 5. Open the worker's Network tab, then load pages. The article causes one `/api/bubbles?url=` request, a page without comments none. Only look there: a page that ever had a comment stays on the list.
 6. Click the keeper, then "Everywhere": the creatures go in a second open tab too. Turn them back on with the gear in the panel.
-7. Sign in with Google in the panel. Select a sentence on the article and click "Comment": the form shows the quote and the nearby text. Post it: your creature appears without a reload.
+7. Close the panel, select a sentence on the article and click "Comment": the bubble shows the quote and the nearby text, and you can type at once. Sign in with Google there and post it: the bubble says so, and your creature appears without a reload. With the panel open, "Comment" puts the quote into the form there. Switch "Comment button on selected text" off with the gear in the panel: nobody asks about a selection any more.
 8. Click the quote in the panel: the page scrolls to the sentence. Reload: your creature is still there.
 9. If you have three more Google accounts, report the comment from each and reload: its creature is gone. Otherwise delete it, with the same result. Delete your other test comments.
 10. The worker's console shows no errors.

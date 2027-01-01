@@ -13,6 +13,7 @@ const NOT_READ: BubbleSettings = {
   offSites: [],
   quiet: false,
   introduced: true,
+  selectionOff: true,
 };
 
 /**

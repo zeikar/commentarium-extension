@@ -6,6 +6,7 @@ import {
   type BubbleSettings,
   isOnFor,
   setOnEverywhere,
+  setOnSelection,
   setOnSite,
 } from "../bubbles/settings";
 import Icon, { GEAR } from "./icon";
@@ -36,7 +37,9 @@ export default function SettingsMenu({
 function Menu({ settings }: { settings: BubbleSettings }) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
+  const { offEverywhere } = settings;
   const onHere = isOnFor(settings, location.hostname);
+  const onSelection = !offEverywhere && !settings.selectionOff;
 
   return (
     <>
@@ -60,17 +63,24 @@ function Menu({ settings }: { settings: BubbleSettings }) {
         <div ref={menu} className="commentarium-menu">
           <Toggle
             menu={menu}
-            where="on this site"
+            what="on-page comments on this site"
             on={onHere}
             // It can't turn anything on while they are off everywhere.
-            disabled={settings.offEverywhere}
+            disabled={offEverywhere}
             onToggle={() => setOnSite(location.hostname, !onHere)}
           />
           <Toggle
             menu={menu}
-            where="everywhere"
-            on={!settings.offEverywhere}
-            onToggle={() => setOnEverywhere(settings.offEverywhere)}
+            what="on-page comments everywhere"
+            on={!offEverywhere}
+            onToggle={() => setOnEverywhere(offEverywhere)}
+          />
+          <Toggle
+            menu={menu}
+            what="comment button on selected text"
+            on={onSelection}
+            disabled={offEverywhere}
+            onToggle={() => setOnSelection(!onSelection)}
           />
         </div>
       )}
@@ -80,24 +90,24 @@ function Menu({ settings }: { settings: BubbleSettings }) {
 
 interface ToggleProps {
   menu: RefObject<HTMLElement>;
-  where: string;
+  what: string;
   on: boolean;
   disabled?: boolean;
   onToggle: () => Promise<void>;
 }
 
-function Toggle({ menu, where, on, disabled, onToggle }: ToggleProps) {
+function Toggle({ menu, what, on, disabled, onToggle }: ToggleProps) {
   return (
     <SeenButton
       context={menu}
-      question={`${on ? "Hide" : "Show"} on-page comments ${where}?`}
+      question={`${on ? "Hide" : "Show"} ${what}?`}
       className="commentarium-toggle"
       role="switch"
       aria-checked={on}
       disabled={disabled}
       onClick={onToggle}
     >
-      On-page comments {where}
+      {what[0].toUpperCase() + what.slice(1)}
     </SeenButton>
   );
 }

@@ -5,6 +5,7 @@ export interface BubbleSettings {
   offSites: string[]; // hostnames without "www."
   quiet: boolean; // comments still load, but every creature starts asleep
   introduced: boolean; // the keeper has said once whose creatures these are
+  selectionOff: boolean; // nobody asks for a comment on selected text
 }
 
 export function isOnFor(settings: BubbleSettings, hostname: string): boolean {
@@ -27,6 +28,10 @@ export function setOnSite(hostname: string, on: boolean): Promise<void> {
 
 export function setQuiet(quiet: boolean): Promise<void> {
   return update(() => ({ quiet }));
+}
+
+export function setOnSelection(on: boolean): Promise<void> {
+  return update(() => ({ selectionOff: !on }));
 }
 
 export function setIntroduced(): Promise<void> {
@@ -52,15 +57,14 @@ export async function readSettings(): Promise<BubbleSettings> {
 
 // Field by field, so one bad field can't undo an "off" saved in another.
 export function parseSettings(raw: unknown): BubbleSettings {
-  const { offEverywhere, offSites, quiet, introduced } = (raw ?? {}) as Record<
-    string,
-    unknown
-  >;
+  const { offEverywhere, offSites, quiet, introduced, selectionOff } = (raw ??
+    {}) as Record<string, unknown>;
   return {
     offEverywhere: offEverywhere === true,
     offSites: Array.isArray(offSites) ? offSites : [],
     quiet: quiet === true,
     introduced: introduced === true,
+    selectionOff: selectionOff === true,
   };
 }
 

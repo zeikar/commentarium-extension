@@ -2,7 +2,7 @@ import { type CommentAnchor, readAnchor } from "@pages/background/bubbles/api";
 import { isTrustedEvent } from "../bubbles/trusted";
 
 /**
- * Messages between this page and the web app in the panel's iframe. The web
+ * Messages between this page and the web app in an iframe of ours. The web
  * app's side is src/app/comments/_lib/host-bridge.ts in its repo, with the same
  * names.
  *
