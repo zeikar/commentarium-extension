@@ -122,6 +122,7 @@ function Page({ pageUrl = PAGE, ...props }: PageProps) {
       on={isOnFor(settings, location.hostname)}
       quiet={settings.quiet}
       introduced={settings.introduced}
+      selectionOff={settings.selectionOff}
       onOpenPanel={() => {}}
       focusRef={{ current: null }}
       postedRef={postedRef}
@@ -238,3 +239,25 @@ export const button = (name: string) =>
   [...shadowRoot.querySelectorAll("button")].find(
     (b) => b.ariaLabel === name || b.textContent === name
   )!;
+
+/** Selects a text of the page, as a script or the keyboard would. */
+export async function select(text: string) {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    const start = node.data.indexOf(text);
+    if (start === -1) continue;
+    document
+      .getSelection()!
+      .setBaseAndExtent(node, start, node, start + text.length);
+    return settle();
+  }
+  throw new Error(`no "${text}"`);
+}
+
+export async function settle() {
+  fireEvent(document, new Event("selectionchange"));
+  await wait(300);
+  await act(() => vi.dynamicImportSettled());
+  await wait(0);
+}

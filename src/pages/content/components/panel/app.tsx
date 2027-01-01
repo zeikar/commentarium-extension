@@ -286,6 +286,7 @@ export default function App() {
         on={on}
         quiet={bubbleSettings.quiet}
         introduced={bubbleSettings.introduced}
+        selectionOff={bubbleSettings.selectionOff}
         panel={panel}
         onOpenPanel={openPanel}
         focusRef={focusRef}

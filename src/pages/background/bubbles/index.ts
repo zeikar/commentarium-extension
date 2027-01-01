@@ -34,7 +34,7 @@ export type BubblesAnswer =
   | { status: "miss" | "off"; config: BubblesConfig }
   | { status: "error"; config?: BubblesConfig };
 
-/** What a tab receives after its reader has posted a comment in the panel. */
+/** What a tab receives after its reader has posted a comment. */
 export interface PostedMessage {
   type: "commentarium.bubbles.posted";
   pageUrl: string;
@@ -146,9 +146,9 @@ function downloadPageList(old?: PageList): Promise<PageList> {
   return download;
 }
 
-// The panel's iframe reports a new comment here and not with postMessage: the
-// host page's scripts could read that, and learn which comment their visitor
-// wrote. The page is the one the iframe shows, never one the message claims.
+// Our iframe reports a new comment here and not with postMessage: the host
+// page's scripts could read that, and learn which comment their visitor wrote.
+// The page is the one the iframe shows, never one the message claims.
 chrome.runtime.onMessageExternal.addListener((rawMsg, sender) => {
   const msg = rawMsg as { type?: unknown; commentId?: unknown } | null;
   if (sender.origin !== ALLOWED_ORIGIN) return;

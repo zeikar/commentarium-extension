@@ -20,6 +20,7 @@ const DEFAULTS = {
   offSites: [],
   quiet: false,
   introduced: false,
+  selectionOff: false,
 };
 
 const store = (value: unknown) =>
@@ -57,6 +58,8 @@ const siteToggle = () =>
   menu().getByRole("switch", { name: "On-page comments on this site" });
 const everywhereToggle = () =>
   menu().getByRole("switch", { name: "On-page comments everywhere" });
+const selectionToggle = () =>
+  menu().getByRole("switch", { name: "Comment button on selected text" });
 
 const click = (element: HTMLElement) =>
   act(async () => {
@@ -180,6 +183,28 @@ describe("the user's clicks", () => {
     expect(everywhereToggle()).toBeChecked();
   });
 
+  it("switch the button on selected text off and on, and nothing else", async () => {
+    await store({ ...DEFAULTS, offSites: ["other.example"] });
+    await openMenu();
+    expect(selectionToggle()).toBeChecked();
+
+    await untilSeen();
+    await click(selectionToggle());
+    expect(chrome.storage.local.set).toHaveBeenLastCalledWith({
+      [SETTINGS_KEY]: {
+        ...DEFAULTS,
+        offSites: ["other.example"],
+        selectionOff: true,
+      },
+    });
+    expect(selectionToggle()).not.toBeChecked();
+    expect(siteToggle()).toBeChecked();
+    expect(everywhereToggle()).toBeChecked();
+
+    await click(selectionToggle());
+    expect(selectionToggle()).toBeChecked();
+  });
+
   it("switch everywhere off and back on", async () => {
     await openMenu();
     expect(everywhereToggle()).toBeChecked();
@@ -193,6 +218,8 @@ describe("the user's clicks", () => {
     // The site has no "off" of its own, yet nothing shows on it.
     expect(siteToggle()).not.toBeChecked();
     expect(siteToggle()).toBeDisabled();
+    expect(selectionToggle()).not.toBeChecked();
+    expect(selectionToggle()).toBeDisabled();
 
     await click(everywhereToggle());
     expect(chrome.storage.local.set).toHaveBeenLastCalledWith({

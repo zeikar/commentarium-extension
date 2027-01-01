@@ -26,6 +26,7 @@ const DEFAULTS: BubbleSettings = {
   offSites: [],
   quiet: false,
   introduced: true,
+  selectionOff: false,
 };
 const NEXT_PAGE = "https://example.com/next";
 

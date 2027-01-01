@@ -16,6 +16,7 @@ const DEFAULTS: BubbleSettings = {
   offSites: [],
   quiet: false,
   introduced: false,
+  selectionOff: false,
 };
 
 // Straight to the storage, as another tab's write looks from here.

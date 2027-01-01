@@ -25,3 +25,20 @@ export function toPageUrl(url: string | undefined): string {
   const query = kept.toString();
   return parsed.origin + parsed.pathname + (query && `?${query}`);
 }
+
+/**
+ * The web app's address for an iframe. anchors=1 says that this version has the
+ * bridge (../panel/bridge.ts), controls=right where the panel's buttons lie over
+ * the web app's bar, and compose=1 that there is only room for the comment form.
+ */
+export function frameAddress(
+  pageUrl: string,
+  { compose = false } = {}
+): string {
+  return (
+    "https://commentarium.app/comments?url=" +
+    encodeURIComponent(pageUrl) +
+    "&surface=extension&anchors=1" +
+    (compose ? "&compose=1" : "&controls=right")
+  );
+}

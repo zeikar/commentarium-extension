@@ -134,6 +134,7 @@ $voice: "Commentarium Voice", ui-rounded, "Arial Rounded MT Bold", system-ui,
 @import "./bubble.scss";
 @import "./keeper.scss";
 @import "./selectionButton.scss";
+@import "./composer.scss";
 
 .settled :is(.clip, .pop, .stroke, .quoted, .trail) {
   animation: none;
