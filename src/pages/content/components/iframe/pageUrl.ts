@@ -1,3 +1,5 @@
+import { WEB_ORIGIN } from "@pages/webOrigin";
+
 // Must cover `specialParams` in the web app's src/common/lib/url/parser.ts:
 // a parameter missing here points the panel at a different page's comments.
 const KEPT_PARAMS = ["q", "v", "id", "search"];
@@ -36,7 +38,8 @@ export function frameAddress(
   { compose = false } = {}
 ): string {
   return (
-    "https://commentarium.app/comments?url=" +
+    WEB_ORIGIN +
+    "/comments?url=" +
     encodeURIComponent(pageUrl) +
     "&surface=extension&anchors=1" +
     (compose ? "&compose=1" : "&controls=right")

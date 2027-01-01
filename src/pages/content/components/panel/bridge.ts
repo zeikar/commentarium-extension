@@ -1,4 +1,5 @@
 import { type CommentAnchor, readAnchor } from "@pages/background/bubbles/api";
+import { WEB_ORIGIN } from "@pages/webOrigin";
 import { isTrustedEvent } from "../bubbles/trusted";
 
 /**
@@ -10,7 +11,6 @@ import { isTrustedEvent } from "../bubbles/trusted";
  * receives. So nothing private goes either way, such as that the user posted a
  * comment.
  */
-const WEB_APP_ORIGIN = "https://commentarium.app";
 
 export type HostMessage =
   | { type: "commentarium.host.compose"; anchor: CommentAnchor }
@@ -27,7 +27,7 @@ export function readFrameMessage(
 ): FrameMessage | null {
   if (
     !isTrustedEvent(event) ||
-    event.origin !== WEB_APP_ORIGIN ||
+    event.origin !== WEB_ORIGIN ||
     event.source !== iframeWindow
   ) {
     return null;
@@ -43,5 +43,5 @@ export function readFrameMessage(
 }
 
 export function postToFrame(iframeWindow: Window, message: HostMessage): void {
-  iframeWindow.postMessage(message, WEB_APP_ORIGIN);
+  iframeWindow.postMessage(message, WEB_ORIGIN);
 }

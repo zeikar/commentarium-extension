@@ -167,7 +167,7 @@ Manifest declares exactly three ([manifest.ts](../manifest.ts)):
 
 No `host_permissions`. The content script's `matches: ["http://*/*", "https://*/*"]` is what grants page access for the panel and the creatures — `file://`, `ftp://`, and other non-web schemes are intentionally out of scope. The SW needs none for its two GETs to the web app (`/api/bubbles/pages` and `/api/bubbles?url=`): they are public, go out without credentials, and the server allows any origin to read them. The browser writes the partitioned session cookie via `Set-Cookie: ...; Partitioned` from `commentarium.app`'s server.
 
-`externally_connectable.matches: ["https://commentarium.app/*"]` is what locks the auth broker channel down to the webapp.
+`externally_connectable.matches: ["https://commentarium.app/*"]` is what locks the auth broker channel down to the webapp. A dev build can have a [local web app](development.md#with-a-local-web-app) there instead.
 
 Min Chrome version: `114` (when CHIPS — the `Partitioned` cookie attribute — reached stable).
 
@@ -176,6 +176,7 @@ Min Chrome version: `114` (when CHIPS — the `Partitioned` cookie attribute —
 ```
 src/
 ├── pages/
+│   ├── webOrigin.ts                  # the web app's address, one place for all
 │   ├── background/
 │   │   ├── index.ts                  # service worker entry — toolbar button; imports auth, bubbles and welcome
 │   │   ├── auth.ts                   # auth broker — onMessageExternal listener + 5 op handlers

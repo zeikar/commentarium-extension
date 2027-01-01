@@ -16,13 +16,13 @@ The auth channel is **distinct** from the extension's internal messages (`toggle
 
 Every incoming message is gated on three checks before any handler runs:
 
-1. **Origin** — `sender.origin === "https://commentarium.app"`. Anything else is dropped silently (the listener returns `false`, no response is sent).
+1. **Origin** — `sender.origin === "https://commentarium.app"` (a dev build can have a [local web app](development.md#with-a-local-web-app) instead). Anything else is dropped silently (the listener returns `false`, no response is sent).
 2. **Type namespace** — `msg.type` must start with `commentarium.auth.`. Other namespaces are ignored.
 3. **Path / surface** — `pathAllowedForType()` enforces:
    - `commentarium.auth.getIdToken` — `sender.url` path must be `/auth/handoff` (the 1st-party handoff page).
    - All other ops — `sender.url` path must be `/comments` AND query param `surface=extension` (the iframe in the extension's panel or speech bubble).
 
-Manifest's `externally_connectable.matches: ["https://commentarium.app/*"]` is the outer fence. The SW does the inner check itself so a future manifest widening can't accidentally expose the broker.
+Manifest's `externally_connectable.matches: ["https://commentarium.app/*"]` is the outer fence (in a dev build with a local web app, that one's address). The SW does the inner check itself so a future manifest widening can't accidentally expose the broker.
 
 ## Op surface
 

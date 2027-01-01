@@ -41,6 +41,18 @@ describe("buildManifest — CHIPS contract", () => {
     expect(m.externally_connectable?.matches).toEqual(["https://commentarium.app/*"]);
   });
 
+  it("lets a dev build talk to another web app, and only to that", () => {
+    const env = { ...baseEnv, VITE_WEB_ORIGIN: "http://localhost:3000" };
+    expect(buildManifest(env).externally_connectable?.matches).toEqual([
+      "http://localhost:3000/*",
+    ]);
+  });
+
+  it("rejects a VITE_WEB_ORIGIN that is more than an origin", () => {
+    const env = { ...baseEnv, VITE_WEB_ORIGIN: "http://localhost:3000/" };
+    expect(() => buildManifest(env)).toThrow(/VITE_WEB_ORIGIN/);
+  });
+
   it("appends a `(DEV)` suffix to `name` only when isDev is true", () => {
     const prod = buildManifest(baseEnv);
     const dev = buildManifest(baseEnv, { isDev: true });
